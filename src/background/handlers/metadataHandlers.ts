@@ -116,10 +116,12 @@ export async function handleSetMetadataAIConfig(
     if (metadataEndpointChanged(before, nextConfig)) {
       await resetAllFailed();
     }
-    await syncMetadataQueueAlarms();
+    // Enqueue first: the alarms are set from the queue as it stands, and a queue that is still
+    // empty when they are synced gets no processing alarm (HVN-193).
     if (nextConfig.enabled && nextConfig.indexMissing) {
       await enqueueAllMissing();
     }
+    await syncMetadataQueueAlarms();
     sendResponse({ success: true });
   } catch (err) {
     log.error("[MetadataHandlers] setMetadataAIConfig failed", err);
@@ -269,6 +271,10 @@ export async function handleQueueMissingMetadata(
 ): Promise<void> {
   try {
     const queued = await enqueueAllMissing();
+    // Queued chats are processed only when an alarm is set (HVN-193). When the box is ticked the
+    // save of the same setting has queued them already, so `queued` can be 0 here and the alarm
+    // is still wanted: sync it from the queue, not from the count.
+    await syncMetadataQueueAlarms();
     sendResponse({ success: true, data: { queued } });
   } catch (err) {
     log.error("[MetadataHandlers] queueMissingMetadata failed", err);
@@ -373,6 +379,7 @@ export async function handleRebuildAllMetadata(
   try {
     await MetadataRepository.clearAll();
     const queued = await enqueueAllMissing();
+    await syncMetadataQueueAlarms();
     log.info(`[MetadataHandlers] Rebuild all: cleared metadata, queued ${queued} chats`);
     sendResponse({ success: true, data: { queued } });
   } catch (err) {
