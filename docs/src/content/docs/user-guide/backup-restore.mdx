@@ -55,10 +55,10 @@ While it runs, `haevn backup` prints a progress line to stderr every 250 chats. 
 ```text
 haevn backup: 250 of 696 chats
 haevn backup: 500 of 696 chats
-Backed up 696 chats and 1,204 media files (1.7 GB) to /Users/you/backups/haevn in 212.4 s.
+Backed up 696 chats and 1204 media files (1.70 GB) to /Users/you/backups/haevn in 212.4 s.
 ```
 
-(The numbers are an example. The sizes and the time depend on your media: chats are small, images and files are what take time. The line adds ", N deleted while it ran" when you deleted chats during the run.) A run that does not finish prints one line to stderr instead, `haevn backup: not now (exit 75): <why>` or `haevn backup: failed (exit 1): <why>`, and leaves the previous backup as it was.
+(The numbers are an example. The sizes use MB below 1 GB and GB above, and the time depends on your media: chats are small, images and files are what take time. The line adds ", N deleted while it ran" when you deleted chats during the run.) A run that does not finish prints one line to stderr instead, `haevn backup: not now (exit 75): <why>` or `haevn backup: failed (exit 1): <why>`, and leaves the previous backup as it was.
 
 To check later that a scheduled run worked, look at the backup itself. `manifest.json` is written last, and it says when and what:
 
@@ -90,7 +90,7 @@ cat ~/backups/haevn/manifest.json
 - **Chrome closed: nothing can answer.** There is no extension process to connect. `haevn backup` waits `--wait` seconds, writes nothing, and exits 75 ("not now"). When Chrome starts again, the extension reconnects on its own (it connects as it starts and the alarm resumes).
 - **The bridge off, or the key wrong:** the same wait ends in 75 (bridge off) or 1 (an extension connected with another key). See [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension).
 
-So a scheduled run works on a machine where Chrome is open at the scheduled time (a desktop where you are logged in), and not on one where Chrome is closed. Whether Chrome stays running with no window open depends on its own setting for background apps, which I have not tested here.
+So a scheduled run works on a machine where Chrome is open at the scheduled time (a desktop where you are logged in), and not on one where Chrome is closed. Whether Chrome stays running with no window open depends on its own setting for background apps (untested here).
 
 Each run replaces the previous backup in the folder, so keep older copies yourself if you want them (copy the folder, or back it up with your usual tool).
 
@@ -145,7 +145,7 @@ PATH=/usr/local/bin:/usr/bin:/bin
 0 3 * * * haevn backup "$HOME/backups/haevn" --wait 300 >> "$HOME/.haevn/backup.log" 2>&1
 ```
 
-With nvm, replace the first line with the full path of the version's `bin` directory, such as `PATH=/home/you/.nvm/versions/node/v22.11.0/bin:/usr/bin:/bin`. A systemd user timer would run the same command; I have not written or tested a unit. Cron also exists on macOS, but use launchd there.
+With nvm, replace the first line with the full path of the version's `bin` directory, such as `PATH=/home/you/.nvm/versions/node/v22.11.0/bin:/usr/bin:/bin`. A systemd user timer would run the same command (no unit is given here, and none is tested). Cron also exists on macOS, but use launchd there.
 
 **Windows.** Task Scheduler can run the same command (`haevn backup "%USERPROFILE%\backups\haevn" --wait 300`, in a task that runs when you are logged on). This is untested: the CLI has not been checked on Windows, and the rest of this guide writes Unix paths.
 
