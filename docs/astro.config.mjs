@@ -54,6 +54,7 @@ export default defineConfig({
             { label: "Export", slug: "user-guide/export" },
             { label: "Backup and Restore", slug: "user-guide/backup-restore" },
             { label: "AI Metadata", slug: "user-guide/metadata" },
+            { label: "Starmap", slug: "user-guide/starmap" },
           ],
         },
         {

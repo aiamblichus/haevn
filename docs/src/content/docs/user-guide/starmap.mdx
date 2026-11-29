@@ -1,0 +1,55 @@
+---
+title: Starmap
+description: A 3D map of your archive, with similar chats close together. Needs AI metadata and an embeddings endpoint.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+The **Starmap** is a 3D map of your archive. Each chat is one point, and chats about similar things sit close together. Points are coloured by cluster, so a topic shows up as a colour. It is for browsing: you see what your archive is made of, spot a cluster you had forgotten, and open a chat from the map.
+
+Starmap is marked **Experimental** in Settings and is off by default.
+
+## What it needs
+
+The map is drawn from **embeddings**: a list of numbers an AI model computes from a piece of text, such that similar texts get similar numbers. HAEVN makes one embedding per chat, from that chat's [AI metadata](/user-guide/metadata/) (title, description, synopsis, categories and keywords). So the Starmap needs three things:
+
+1. **AI metadata turned on**, with metadata generated for your chats. A chat without metadata has no point.
+2. **An embeddings endpoint**: an OpenAI-compatible server with an `/embeddings` route, for example a local Ollama (`http://localhost:11434/v1`, model `nomic-embed-text`) or LM Studio, or a hosted service. You give HAEVN its URL, the model name, and an API key if it wants one.
+3. **A browser with WebGL.** Without hardware acceleration the Starmap says so and does not draw.
+
+<Aside type="caution">
+  Turning on embeddings sends each chat's **metadata** to the embeddings URL you set: title, description, synopsis, categories and keywords, in batches of up to 10 chats. The conversation text itself is not sent, but the metadata summarises it. With a local endpoint nothing leaves your machine; with a hosted one it does. Nothing is sent until you turn it on and set a URL. See [Privacy & Storage](/reference/privacy/). The API key is stored unencrypted in the extension's local storage.
+</Aside>
+
+## Set it up
+
+<Steps>
+1. Turn on AI metadata and let it generate metadata for your chats ([AI Metadata](/user-guide/metadata/)). The Starmap card in Settings appears only while AI metadata is on.
+
+2. Open the archive page, choose **Settings**, and find the **Starmap (Experimental)** card. Tick **Enable Starmap**, then **Enable embeddings generation**.
+
+3. Fill in **Embedding API URL**, **Embedding Model** and, if the endpoint needs one, **Embedding API Key**.
+
+4. Watch the status line in the card. It reads `N queued · N processing · N unprocessable`, or **Idle** when the queue is empty. When it is idle, choose **Starmap** in the left sidebar.
+</Steps>
+
+## The map
+
+- **Rotate** by dragging, **zoom** with the mouse wheel. The map turns slowly by itself; the pause button in the header stops that (it pauses the turning only, not the embeddings).
+- **Hover** over a point to see a preview card of the chat. **Click** a point for its title, description, categories and keywords, with an **Open in Viewer** button. Click empty space to clear the selection.
+- The line under the title reads, for example, `812 chats · 9 clusters · 640ms · queued 3 · not shown 0`: the chats drawn, the clusters found, how long the layout took, the chats still waiting for an embedding, and embeddings whose chat is not drawn (a deleted chat's, for instance).
+- **Recompute layout** draws the map again from the current embeddings.
+- **Starmap parameters** opens a dialog with the layout's settings: UMAP neighbours (smaller finds finer groups), UMAP min dist (how tightly points pack), the seed (the same seed gives the same map), and the cluster mode. In **Auto** HAEVN picks the number of clusters; in **Manual** you give it (1 to 256). **Apply now** recomputes at once; **Save as default** keeps the values for the next time.
+
+The layout is computed in your browser (UMAP to three dimensions, then clustering), in a worker, so the page stays responsive on a large archive. It opens on archives of thousands of chats. Before v1.3.0 it failed to open on large archives, because the vectors were passed to the layout worker in a single message past Chrome's 64 MiB limit; the worker now reads them itself, and only the positions and labels reach the page.
+
+## The embedding queue
+
+New metadata puts a chat on a queue. HAEVN sends up to 10 queued chats to the endpoint at a time, one batch after another a few seconds apart, and saves each embedding. The queue is processed in the background, even while the Starmap is closed.
+
+- A chat whose embedding fails three times is marked **unprocessable**. **Retry failed** (it shows beside the count) puts those chats back on the queue. Changing the embedding URL or model retries them too.
+- **Pause and resume.** There is no separate pause button. Untick **Enable embeddings generation** (or **Enable Starmap**, or turn AI metadata off) and the queue stops at once: chats that were being processed go back to waiting, and nothing is lost. Tick it again and the queue continues.
+- **Rebuild embeddings** deletes every embedding and the saved layout, then queues every chat that has metadata again. It sends all the metadata to the endpoint again, so on a hosted endpoint it costs what the first run did. Use it after you switch to a different embedding model, so that all chats come from the same one.
+- Editing a chat's metadata queues a new embedding for it. A deleted chat's embedding is removed, and a deleted chat is not drawn.
+
+Embeddings are part of a [backup](/user-guide/backup-restore/) and come back with a restore. An import brings none: imported chats are embedded from their metadata through the queue, like new ones, once they have any.

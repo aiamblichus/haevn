@@ -5,7 +5,7 @@ description: A complete guide to using HAEVN.
 
 import { CardGrid, Card } from '@astrojs/starlight/components';
 
-This guide covers everything you can do with HAEVN, from syncing your first conversation to exporting your entire archive.
+This guide covers everything you can do with HAEVN, from syncing your first conversation to backing up your entire archive.
 
 <CardGrid>
   <Card title="Syncing Chats" icon="down-caret">
@@ -24,7 +24,7 @@ This guide covers everything you can do with HAEVN, from syncing your first conv
     [Learn more →](/user-guide/search/)
   </Card>
   <Card title="CLI" icon="open-book">
-    Work with your archive from the terminal: search, branch navigation, and thread extraction.
+    Work with your archive from the terminal: search, branch navigation, thread extraction, backup and restore. Needs the extension's CLI bridge switched on.
 
     [Learn more →](/user-guide/cli/)
   </Card>
@@ -39,17 +39,17 @@ This guide covers everything you can do with HAEVN, from syncing your first conv
     [Learn more →](/user-guide/gallery/)
   </Card>
   <Card title="Import" icon="open-book">
-    Import ChatGPT exports, HAEVN archive exports, and local Claude Code / Codex session JSONL files, and OpenRouter chatroom exports.
+    Import ChatGPT, Claude and Open WebUI exports, HAEVN archive exports and Markdown, local Claude Code, Codex and Pi session files, and OpenRouter chatroom exports.
 
     [Learn more →](/user-guide/import/)
   </Card>
   <Card title="Export" icon="download">
-    Export any conversation — or your entire archive — to JSON or Markdown.
+    Export one conversation as JSON, Markdown or Pi JSONL, or many conversations as a ZIP.
 
     [Learn more →](/user-guide/export/)
   </Card>
   <Card title="Backup and Restore" icon="approve-check">
-    Back up your whole archive to a folder, unattended, and put it back with one command.
+    Back up your whole archive to a folder with `haevn backup`, unattended, and put it back with `haevn restore`.
 
     [Learn more →](/user-guide/backup-restore/)
   </Card>
@@ -57,5 +57,15 @@ This guide covers everything you can do with HAEVN, from syncing your first conv
     Automatically enrich your archive with AI-generated titles, descriptions, categories, and keywords using any OpenAI-compatible LLM.
 
     [Learn more →](/user-guide/metadata/)
+  </Card>
+  <Card title="Fragments" icon="document">
+    Bring chats you only have as text, such as a pasted transcript or a recovered file, into the archive as Markdown files.
+
+    [Learn more →](/user-guide/fragments/)
+  </Card>
+  <Card title="Starmap" icon="rocket">
+    A 3D map of your archive in which similar chats sit close together. Needs AI metadata and an embeddings endpoint.
+
+    [Learn more →](/user-guide/starmap/)
   </Card>
 </CardGrid>
