@@ -136,8 +136,11 @@ jobs:
           mkdir -p "$PACK_DIR" "$PREFIX"
           npm pack --pack-destination "$PACK_DIR"
           npm install --global --prefix "$PREFIX" "$PACK_DIR"/haevn-cli-"$VERSION".tgz
-          ACTUAL=$("$PREFIX/bin/haevn" --version)
-          echo "haevn --version: $ACTUAL"
+          # On a CI runner the CLI's logger prefixes its line ("[log] 1.3.0"), so take the version
+          # out of the output rather than comparing the whole line.
+          OUTPUT=$("$PREFIX/bin/haevn" --version)
+          echo "haevn --version: $OUTPUT"
+          ACTUAL=$(printf '%s\n' "$OUTPUT" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
           if [ "$ACTUAL" != "$VERSION" ]; then
             echo "The installed CLI says $ACTUAL, expected $VERSION."
             exit 1
