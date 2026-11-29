@@ -1,5 +1,24 @@
 name: Publish CLI
 
+# Publishes @haevn/cli to npm. Run it by pushing a tag `cli-vX.Y.Z` whose X.Y.Z is the
+# version in cli/package.json, on a commit that is on main, or by hand (Actions > Publish
+# CLI > Run workflow, on main) with the same version. A hand run with `dry_run` ticked
+# does everything but the upload.
+#
+# Two jobs (HVN-24):
+#   build    runs the install, the build and every dependency's scripts. It has no
+#            environment, no secret and no `id-token`, so none of that code can sign in
+#            to npm. It packs the tarball, installs it into an empty prefix, runs it, and
+#            hands that same file on.
+#   publish  has `id-token: write` and the `prod` environment, and runs only npm, on the
+#            tarball that was tested (a directory would be packed and built a second time).
+#
+# How publish signs in to npm:
+#   1. npm trusted publishing (OIDC): the package's settings on npmjs.com name this file
+#      and the `prod` environment, and npm needs no secret. Needs npm 11.5.1 or later.
+#   2. otherwise the NPM_TOKEN secret of the `prod` environment.
+# A tag run needs a deployment tag rule `cli-v*` on `prod` (it allows `main` only).
+
 on:
   push:
     tags:
@@ -7,21 +26,27 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "CLI version to publish (e.g., 0.1.1)"
+        description: "CLI version to publish (e.g., 1.3.0); must equal cli/package.json"
         required: true
         type: string
+      dry_run:
+        description: "Check, build, pack and smoke-test, but do not publish"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: publish-cli-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     defaults:
       run:
         working-directory: cli
@@ -29,12 +54,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          registry-url: "https://registry.npmjs.org"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -45,9 +71,12 @@ jobs:
       - name: Resolve target version
         id: version
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ github.event.inputs.version }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="$INPUT_VERSION"
           else
             VERSION="${GITHUB_REF#refs/tags/cli-v}"
           fi
@@ -57,9 +86,10 @@ jobs:
 
       - name: Validate package version
         shell: bash
+        env:
+          TAG_VERSION: ${{ steps.version.outputs.version }}
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
-          TAG_VERSION="${{ steps.version.outputs.version }}"
 
           if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
             echo "Version mismatch: cli/package.json=$PKG_VERSION, requested=$TAG_VERSION"
@@ -67,10 +97,23 @@ jobs:
             exit 1
           fi
 
+      # A tag can be pushed on any commit by anyone who can write to the repository, and
+      # `prod` has no reviewer: only a commit that is on main is published.
+      - name: Check the commit is on main
+        shell: bash
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$COMMIT_SHA" origin/main; then
+            echo "Commit $COMMIT_SHA is not on main: merge it before publishing."
+            exit 1
+          fi
+
       - name: Ensure version is not already published
         shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
           if npm view "@haevn/cli@$VERSION" version >/dev/null 2>&1; then
             echo "@haevn/cli@$VERSION is already published."
             exit 1
@@ -81,7 +124,79 @@ jobs:
           pnpm run build
           pnpm run typecheck
 
-      - name: Publish to npm
-        run: npm publish --provenance --access public
+      # What a user gets: pack the tarball, install it into an empty prefix, run it.
+      - name: Pack and smoke-test the package
+        shell: bash
         env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          PACK_DIR="$RUNNER_TEMP/pack"
+          PREFIX="$RUNNER_TEMP/prefix"
+          mkdir -p "$PACK_DIR" "$PREFIX"
+          npm pack --pack-destination "$PACK_DIR"
+          npm install --global --prefix "$PREFIX" "$PACK_DIR"/haevn-cli-"$VERSION".tgz
+          ACTUAL=$("$PREFIX/bin/haevn" --version)
+          echo "haevn --version: $ACTUAL"
+          if [ "$ACTUAL" != "$VERSION" ]; then
+            echo "The installed CLI says $ACTUAL, expected $VERSION."
+            exit 1
+          fi
+
+      - name: Keep the tested tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-tarball
+          path: ${{ runner.temp }}/pack/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: "https://registry.npmjs.org"
+
+      # Node 22 ships npm 10; trusted publishing needs 11.5.1 or later.
+      - name: Update npm
+        run: |
+          npm install --global npm@11
+          echo "npm $(npm --version), node $(node --version)"
+
+      - name: Fetch the tested tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: cli-tarball
+          path: ${{ runner.temp }}/tarball
+
+      # Publish only on an affirmative signal: a tag push, or a hand run with dry_run
+      # unticked. The dry run below runs only when dry_run is ticked; anything else does
+      # neither.
+      - name: Publish to npm
+        if: ${{ github.event_name == 'push' || github.event.inputs.dry_run == 'false' }}
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish "$RUNNER_TEMP/tarball/haevn-cli-$VERSION.tgz" --provenance --access public
+
+      # The dry run signs in the way a publish does (OIDC when the package trusts this
+      # workflow, else the secret) but uploads nothing: with --loglevel verbose it prints
+      # `oidc Successfully retrieved and set token` when npm's trust is set up, and the
+      # env below shows NODE_AUTH_TOKEN as *** when the prod secret reached the job.
+      - name: Dry run (nothing is published)
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' }}
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish "$RUNNER_TEMP/tarball/haevn-cli-$VERSION.tgz" --dry-run --access public --loglevel verbose
