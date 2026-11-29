@@ -38,14 +38,24 @@ export function loadConfig(): Partial<DaemonConfig> {
   }
 }
 
+/** The file holds the API key, so only its owner may read it. */
+const CONFIG_DIR_MODE = 0o700;
+const CONFIG_FILE_MODE = 0o600;
+
 /**
- * Persist config to disk, merging with any existing values.
+ * Persist config to disk, merging with any existing values. The directory and file are owner-only.
  */
 export function saveConfig(updates: Partial<DaemonConfig>): void {
   const existing = loadConfig();
   const merged = { ...existing, ...updates };
-  fs.mkdirSync(HAEVN_DIR, { recursive: true });
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2) + "\n");
+  fs.mkdirSync(HAEVN_DIR, { recursive: true, mode: CONFIG_DIR_MODE });
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2) + "\n", { mode: CONFIG_FILE_MODE });
+  // `mode` applies only when a call creates the directory or file, so an existing one is tightened
+  // too. Windows keeps no owner-only modes, so there is nothing to set there.
+  if (process.platform !== "win32") {
+    fs.chmodSync(HAEVN_DIR, CONFIG_DIR_MODE);
+    fs.chmodSync(CONFIG_PATH, CONFIG_FILE_MODE);
+  }
 }
 
 /**
