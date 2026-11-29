@@ -25,7 +25,7 @@ This guide walks you through syncing your first conversation and viewing it in t
 
 Navigate to any supported AI platform in Chrome. For this guide, we'll use ChatGPT, but the flow is identical for Claude, Gemini, and all other supported platforms.
 
-Open a conversation that you'd like to save. It can be any conversation — ongoing or completed.
+Sign in to the platform first: HAEVN reads a chat with your own browser session, so a signed-out tab has nothing to sync. Then open a conversation that you'd like to save. It can be any conversation — ongoing or completed.
 
 ## Step 2: Click the HAEVN icon
 
@@ -50,7 +50,7 @@ The button will briefly show a loading state, then confirm the sync is complete.
 
 Click the **Archive** button in the popup (or right-click the HAEVN icon and choose **Options**).
 
-The archive opens in a new tab, showing all your synced conversations:
+The archive opens in a new tab. Its left sidebar has **Archive** (your chats), **Gallery**, **Starmap**, **Providers** (bulk sync, one card per platform), **Settings** (the CLI bridge, AI metadata, Starmap) and **Manifesto**. The Archive view shows all your synced conversations:
 
 <Image src={archiveImg} alt="The HAEVN archive showing a list of synced conversations with platform icons, titles, and timestamps" />
 
@@ -72,4 +72,5 @@ Now that you've synced your first conversation, here are some things to try:
 
 - **[Bulk sync](/user-guide/syncing-chats/#bulk-sync)** — save your entire history from a platform at once
 - **[Search](/user-guide/search/)** — find any conversation instantly by content
-- **[Export](/user-guide/export/)** — download your archive as JSON or Markdown
+- **[Export](/user-guide/export/)** — save one chat as JSON or Markdown, or many chats as a ZIP
+- **[Backup](/user-guide/backup-restore/)** — copy the whole archive to a folder with the `haevn` command-line tool (an export is not a backup)
