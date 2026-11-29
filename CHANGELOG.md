@@ -23,6 +23,8 @@
 
 - **Codex** imports drop some tool calls (`custom_tool_call`) and agent messages without saying so (HVN-190).
 - **Claude Code**: a prompt you typed while the model was working (Claude Code records it as a queued command) is not imported (HVN-192).
+- The archive page is hard to read below about 1,100 px wide: the sidebar does not collapse (HVN-194).
+- On a site HAEVN does not support, the popup stays on "Analyzing page" instead of saying the site is unsupported (HVN-195).
 - Log lines written inside the extension's background workers (for example during a bulk sync's transform) reach the browser console only, not `haevn logs` or the Logs page (HVN-186).
 
 ### Added
@@ -120,6 +122,8 @@
 - Poe keeps inline images when attachments are missing; attachment types are inferred better for thumbnails; multi-word search behaves as documented; the Grok logo shows on the dark UI.
 - **Claude Code**: sessions written by current versions of Claude Code import as one conversation again. Before, the viewer showed only the last answer. Import a session again to repair it.
 - **Grok**: bulk sync lists all your chats, not only the first 60.
+- The archive's Delete button is reachable on every row; on rows with six actions it was cut off, and tabbing to it scrolled the list sideways.
+- "Queue existing chats without metadata" and "Rebuild all" start generating at once; before, the chats were queued and nothing processed them until something else woke the queue.
 - **Gemini**: generated images and images you uploaded are saved into the archive at full size, in bulk syncs too, instead of links that stopped working; the hidden "You said" label no longer appears in your messages or titles; when a picture cannot be stored, the bulk sync's summary counts it. To repair chats synced before, sync them again with "Overwrite existing" on.
 - **ChatGPT**: chats keep the model's reasoning steps and the "Thought for N s" label, no longer store the empty replies ChatGPT writes between turns, and show browsing summaries as text. Re-sync a chat to update it.
 - Bulk sync no longer fetches each chat twice.
