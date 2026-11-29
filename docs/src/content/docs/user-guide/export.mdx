@@ -5,7 +5,7 @@ description: Export conversations as HAEVN ZIP, JSON, or Markdown.
 
 import { Aside } from '@astrojs/starlight/components';
 
-HAEVN supports multiple export formats.
+An export copies chats out of HAEVN for moving, reading or sharing. **One chat** can be exported as HAEVN JSON, HAEVN Markdown, Pi session JSONL or a ZIP. **Two or more chats**, including your whole archive, are always exported as one **HAEVN ZIP**: JSON, Markdown and Pi exporters are single-chat. An export is not a backup. To copy your whole archive so that it can be restored exactly, use [`haevn backup`](/user-guide/backup-restore/).
 
 ## Export formats
 
@@ -14,23 +14,19 @@ HAEVN supports multiple export formats.
 - **HAEVN Markdown (.md)** — single-chat readable transcript export.
 - **Pi Session (.jsonl)** — single-chat export for Pi-compatible session files.
 
-<Aside type="note">
-  Multi-chat exports currently use **HAEVN Archive (.zip)**. JSON, Markdown, and Pi exporters are single-chat.
-</Aside>
-
 <Aside>
-  CLI exports also use these exporters, but are intentionally limited to single-chat + no-media payload transfer.
+  `haevn export` uses the same exporters for one chat (JSON, Markdown or Pi) and writes no media. To save a chat with its media from the terminal, use `haevn get --include-media -o chat.md`. See the [CLI page](/user-guide/cli/#exporting-from-cli).
 </Aside>
 
 The archive ZIP includes:
 
-- `manifest.json` (export metadata + index)
-- `chats/*.json` (canonical HAEVN chat records)
-- `media/**/*` (staged media assets when present)
+- `manifest.json` (export metadata and an index of the chats and media)
+- `chats/*.json` (one canonical HAEVN chat record per chat)
+- `media/<chat-id>/<file>` (the chat's images, files and other media, when it has any)
 
 ## Exporting a single conversation
 
-**From the Archive:** Click **Export** on any conversation row, choose an export format, then confirm.
+**From the Archive:** Click **Export** on any conversation row (or tick one row and click **Export Selected**), choose an export format, then confirm.
 
 **From the Viewer:** Click the **Export** button in the viewer toolbar.
 
@@ -42,15 +38,15 @@ To export a selection of conversations:
 
 1. In the Archive, use the checkboxes to select the conversations you want.
 2. Click **Export Selected** in the toolbar.
-3. Confirm export (multi-chat exports are packaged as HAEVN ZIP).
-4. HAEVN generates a ZIP file containing canonical chat JSON and extracted media files.
+3. In the dialog, confirm. With two or more chats the format is fixed to **HAEVN Archive (.zip)**.
+4. HAEVN generates a ZIP file containing canonical chat JSON and extracted media files. A long export shows its progress in the dialog, and you can pause or cancel it.
 
 ## Exporting your entire archive
 
-Click **Export All** in the Archive toolbar to download an export of your whole archive as a ZIP file. For large archives, ZIP generation runs in the background — the download will start automatically when it's ready.
+Click **Export All** in the Archive toolbar to download the chats the list is showing as one ZIP file. It follows your filters: with a Provider or Category filter set, only those chats are exported, and with a search active, only the chats that match (the dialog says so). Clear the filters first to export everything. For large archives, ZIP generation runs in the background — the download will start automatically when it's ready.
 
 <Aside type="tip">
-  **Backing up your archive:** use `haevn backup`, not Export All. An export moves your conversations to another machine or tool, but re-importing it does not put them back exactly as they were. The [Backup and Restore](/user-guide/backup-restore/) page covers the backup and how to restore it. The archive ZIP can still be re-imported on another machine with the [Import](/user-guide/import/) feature.
+  **Backing up your archive:** use `haevn backup`, not Export All. An export moves your conversations to another machine or tool, but re-importing it does not put them back exactly as they were: each chat is marked as synced at the time of the import, its AI metadata is read from the file only when the chat has none yet, and no embeddings come back. The [Backup and Restore](/user-guide/backup-restore/) page covers the backup and how to restore it. The archive ZIP can still be re-imported on another machine with the [Import](/user-guide/import/) feature.
 </Aside>
 
 ## What's included in exports

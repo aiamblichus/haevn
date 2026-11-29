@@ -39,9 +39,11 @@ HAEVN is built with privacy as the foundation, not an afterthought:
 
 <CardGrid stagger>
   <Card title="100% Local Storage" icon="lock">
-    All conversations are stored in your browser's IndexedDB and Origin Private
-    File System (OPFS). Search runs on your device. Conversation text leaves it
-    only when you turn on AI metadata and set its endpoint.
+    Conversations are stored in your browser: chats in IndexedDB, media and the
+    search index in the Origin Private File System (OPFS, a private file area the
+    browser gives the extension). Search runs on your device. Conversation text
+    leaves it only when you turn on [AI metadata](/user-guide/metadata/) and set
+    its endpoint.
   </Card>
   <Card title="No Cloud, No Servers" icon="server">
     There is no HAEVN cloud service and no HAEVN backend. Your archive is kept on
@@ -49,8 +51,9 @@ HAEVN is built with privacy as the foundation, not an afterthought:
   </Card>
   <Card title="No Telemetry" icon="shield">
     Zero analytics, zero tracking, zero telemetry. HAEVN talks to the AI platforms
-    you sync from. It sends data to an AI endpoint only if you turn on AI
-    metadata or starmap embeddings and set one.
+    you sync from. It sends data to an AI endpoint only if you turn on [AI
+    metadata](/user-guide/metadata/) or [Starmap](/user-guide/starmap/)
+    embeddings and set one.
   </Card>
   <Card title="Open Source" icon="github">
     Every line of code is open for inspection. No hidden data collection, no
@@ -70,9 +73,14 @@ HAEVN is built with privacy as the foundation, not an afterthought:
     indexing. Find any conversation in milliseconds.
   </Card>
   <Card title="Import & Export" icon="download">
-    Import existing platform backups (ChatGPT exports, Claude exports) or export
-    your entire archive as a HAEVN ZIP, or one chat as JSON, Markdown or Pi
+    Import existing platform backups (ChatGPT, Claude and Open WebUI exports) or
+    export your archive as a HAEVN ZIP, or one chat as JSON, Markdown or Pi
     session JSONL.
+  </Card>
+  <Card title="CLI and Backup" icon="open-book">
+    The `haevn` command searches your archive from a terminal and backs the whole
+    archive up to a folder, unattended. See [Backup and
+    Restore](/user-guide/backup-restore/).
   </Card>
   <Card title="Rich Content Support" icon="document">
     Full support for multi-modal content, thinking blocks, code execution
@@ -82,7 +90,7 @@ HAEVN is built with privacy as the foundation, not an afterthought:
 
 ## Quick Start
 
-1. **[Install the extension](/getting-started/installation/)** — Load HAEVN into Chrome (it's unpacked, so you're in full control)
+1. **[Install the extension](/getting-started/installation/)** — Download the release ZIP and load it into Chrome
 2. **[Sync your first chat](/getting-started/quick-start/)** — Capture a conversation from any supported platform
 3. **[Explore your archive](/user-guide/managing-archive/)** — Search, filter, and manage your conversations
 
@@ -90,19 +98,19 @@ HAEVN is built with privacy as the foundation, not an afterthought:
 
 HAEVN syncs from 9 platforms:
 
-| Platform   | Single Sync | Bulk Sync | Method |
+| Platform   | Single Sync | Bulk Sync | Bulk sync method |
 | ---------- | ----------- | --------- | ------ |
 | ChatGPT    | ✅          | ✅        | API    |
 | Claude     | ✅          | ✅        | API    |
-| Gemini     | ✅          | ✅        | DOM    |
+| Gemini     | ✅          | ✅        | Navigation |
 | Poe        | ✅          | ✅        | API    |
 | DeepSeek   | ✅          | ✅        | API    |
 | Qwen       | ✅          | ✅        | API    |
-| AI Studio  | ✅          | ✅        | DOM    |
+| AI Studio  | ✅          | ✅        | Navigation |
 | Grok       | ✅          | ✅        | API    |
 | Open WebUI | ✅          | ✅        | API    |
 
-[View platform details and feature support →](/platforms/)
+HAEVN also imports Claude Code, Codex, Pi and OpenRouter files, and Markdown fragments. [View platform details and feature support →](/platforms/)
 
 ## The Philosophy
 

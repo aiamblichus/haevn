@@ -55,13 +55,24 @@ The words must appear consecutively and in that exact order.
 | `"` | `"exact phrase"` | Phrase search — terms must appear consecutively. |
 | `model:` | `model:gpt-4o` | The chat has a model with these words. `model:sonnet` finds `claude-3-5-sonnet`. The words must be next to each other: `model:gpt-4` finds `gpt-4` but not `gpt-4o`; `model:gpt-4*` finds both. |
 | `tag:` | `tag:poetry`, `tag:"creative writing"` | The chat has a tag with these words. `-tag:draft` leaves out the chats that have it. |
+| `id:` | `id:6814a24e` | Only the chat whose ID starts with these characters. Archive search only. Alone it lists that chat; with other words it searches inside it. |
+
+### Limits
+
+- A query may hold at most 100 words and phrases; more is refused with a message.
+- Leaving out a phrase (`-"a phrase"`) is refused. Use `-word`.
+- `~` takes an edit distance of 1 or 2; a larger number counts as 2.
+- The results count **chats**, not messages, and say so when more chats matched than are listed ("More results match than are listed here. Add a word to narrow the search."; in the CLI, `hasMore` in the JSON output and a closing line in the text output). Narrow the query with another word.
+- Chats are searched to the end, however long they are.
 
 ### Models and tags
 
 Every chat is indexed with the models it used and the tags it carries, whether it was synced from a platform or imported from a file. A plain word, and `-word`, are about what was said: they never look at the models and tags, so `poetry` finds the chats that mention poetry and not the ones that are only tagged `poetry`, and `python -claude` does not drop the chats whose model is called `Claude`. Only `model:` and `tag:` look at the models and the tags (`tag:poetry` finds the tagged chats), and `-model:` and `-tag:` leave chats out by them. A chat keeps its first 50 models and first 50 tags in the index; a later one is not found. A result that is a model or a tag says so, instead of "User" or "Assistant", and opens the chat at the top.
 
 <Aside type="note">
-  After an update that changes the index, HAEVN rebuilds it by itself the next time the extension starts. Until it has finished, a search says that the index is rebuilding instead of returning an empty list. The updates that added `model:` and `tag:`, and that made it find ChatGPT chats by the model of each reply, are two of these. Chats from ChatGPT are found by the model of each reply as soon as the index is rebuilt. Claude chats are found by their model once they are synced again. For Claude that is the model the conversation uses now, which may not be the one each older reply came from. DeepSeek and Gemini chats still carry the platform's own name as their model.
+  Some updates change how the index is built. HAEVN then rebuilds it by itself the next time the extension starts, and a search made until it has finished says "Search index is rebuilding" instead of returning an empty list (the CLI's `haevn search` exits 1 with the same message; try again shortly). A bulk sync and an import of more than 20 chats rebuild it as well.
+
+  A chat is found by its models as of its last sync. ChatGPT chats carry the model of each reply. A Claude chat carries the model the conversation uses now, which may not be the one each older reply came from, so sync older Claude chats again to refresh it. DeepSeek and Gemini chats carry the platform's own name as their model.
 </Aside>
 
 ### Examples
@@ -104,7 +115,7 @@ Key characteristics:
 - Search runs in a Web Worker to avoid blocking the UI
 
 <Aside>
-  If search shows no results when you expect some, the index may need to be rebuilt. Open the browser console on the Options page and run `haevnDebug.rebuildIndex()`. See [Troubleshooting](/reference/troubleshooting/) for more.
+  If search shows no results when you expect some, first check whether the index is rebuilding (the archive says so). If it is not, the index may need to be rebuilt: open the console on the Options page and run `haevnDebug.rebuildIndex()`. [Troubleshooting](/reference/troubleshooting/#open-the-console) says how to open the console.
 </Aside>
 
 ## Filtering search results

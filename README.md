@@ -4,7 +4,7 @@
 
 ![HAEVN Logo](./assets/banner.png)
 
-A Chrome extension and CLI that keep your AI conversations from twelve providers in one local archive. Full-text search, AI metadata, a starmap view and terminal access.
+A Chrome extension and CLI that keep your AI conversations from nine web platforms, and five more file-based sources, in one local archive. Full-text search, AI metadata, a starmap view, unattended backup and terminal access.
 
 [![Chrome Extension](https://img.shields.io/badge/Chrome-Extension-4285F4?logo=google-chrome&logoColor=white)](https://github.com/aiamblichus/haevn/releases/latest)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -23,9 +23,9 @@ HAEVN is a Chrome Manifest V3 extension that syncs AI conversations from multipl
 ### Why HAEVN?
 
 - **🔒 Privacy First**: Your archive is stored locally in your browser (IndexedDB + OPFS). HAEVN runs no servers and no analytics. Requests go to the AI platforms you sync from, and to an AI endpoint only if you turn on AI metadata or starmap embeddings.
-- **🌐 Multi-Platform**: Works with 10+ AI platforms from a single interface.
-- **🔍 Full-Text Search**: Find any conversation instantly with Lunr.js-powered search.
-- **📦 Export Anywhere**: Export a full HAEVN ZIP archive, or single chats as HAEVN JSON, HAEVN Markdown or Pi session JSONL. Migrate or analyze your conversations. For backups, use `haevn backup`.
+- **🌐 Multi-Platform**: Syncs from 9 AI platforms and imports from 5 more sources, in a single interface.
+- **🔍 Full-Text Search**: Find any conversation instantly with search on SQLite FTS5 (WebAssembly), kept in a file in the browser's private storage (OPFS).
+- **📦 Export Anywhere**: Export many chats as a HAEVN ZIP, or one chat as HAEVN JSON, HAEVN Markdown or Pi session JSONL. Migrate or analyze your conversations. For backups, use `haevn backup`.
 - **🌳 Branch Support**: Preserves conversation trees, not just linear chats.
 - **🖼️ Media Handling**: Images, documents, code execution results—all preserved.
 
@@ -37,17 +37,18 @@ HAEVN is a Chrome Manifest V3 extension that syncs AI conversations from multipl
 | ---------------------------------------- | ----------- | --------- | ----------- |
 | [Claude](https://claude.ai)              | ✅          | ✅        | API         |
 | [ChatGPT](https://chatgpt.com)           | ✅          | ✅        | API         |
-| [Gemini](https://gemini.google.com)      | ✅          | ✅        | DOM         |
-| [Poe](https://poe.com)                   | ✅          | ✅        | DOM         |
+| [Gemini](https://gemini.google.com)      | ✅          | ✅        | Navigation  |
+| [Poe](https://poe.com)                   | ✅          | ✅        | API         |
 | [DeepSeek](https://chat.deepseek.com)    | ✅          | ✅        | API         |
 | [Qwen](https://chat.qwen.ai)             | ✅          | ✅        | API         |
-| [AI Studio](https://aistudio.google.com) | ✅          | ✅        | DOM         |
+| [AI Studio](https://aistudio.google.com) | ✅          | ✅        | Navigation  |
 | [Grok](https://grok.com)                 | ✅          | ✅        | API         |
 | [Open WebUI](http://localhost:8080)      | ✅          | ✅        | API         |
 | Claude Code                              | ❌          | ❌        | Import only |
 | Codex                                    | ❌          | ❌        | Import only |
 | Pi                                       | ❌          | ❌        | Import only |
 | OpenRouter                               | ❌          | ❌        | Import only |
+| Fragments (Markdown files)               | ❌          | ❌        | Import only |
 
 ---
 
@@ -68,15 +69,15 @@ HAEVN is a Chrome Manifest V3 extension that syncs AI conversations from multipl
 ### 📦 Export
 
 - **Multiple Formats**: HAEVN ZIP for the whole archive; HAEVN JSON, HAEVN Markdown and Pi session JSONL for single chats
-- **Bulk Export**: Select multiple chats and export as a single ZIP file
+- **Bulk Export**: Select multiple chats, or use Export All, and export them as a single ZIP file
 - **Preserve Structure**: Branching conversations and media references maintained
 
 ### 📥 Import
 
 - **HAEVN Archives**: Import previously exported HAEVN ZIP files
-- **Platform Backups**: Import from ChatGPT, Claude, and other platform exports
+- **Platform Backups**: Import from ChatGPT, Claude and Open WebUI exports, and from Claude Code, Codex, Pi and OpenRouter files
 - **Duplicate Detection**: Smart handling of existing conversations
-- **HAEVN Markdown**: Supports YAML-frontmatter markdown format for transcript import
+- **HAEVN Markdown and fragments**: YAML-frontmatter Markdown for transcripts, and fragment files for recovered chats
 
 See the docs site for the exact spec: `Reference → Data Formats → HAEVN Markdown import format`.
 
@@ -91,7 +92,7 @@ See the docs site for the exact spec: `Reference → Data Formats → HAEVN Mark
 
 ### 🗂️ Archive Management
 
-- **Soft Delete**: Delete chats with undo capability (7-day retention)
+- **Soft Delete**: Deleted chats can be brought back with Undo for five minutes, then they are removed for good
 - **Provider Stats**: See conversation counts per platform
 - **Storage Overview**: Track your archive size and media usage
 - **Hover preview**: Hover over any row in the archive to see a quick preview of the first few messages
@@ -100,13 +101,15 @@ See the docs site for the exact spec: `Reference → Data Formats → HAEVN Mark
 
 ## Installation
 
+HAEVN is not on the Chrome Web Store yet.
+
 ### From Release (Recommended for Users)
 
 1. **Download the latest release**
    - Go to [Releases](https://github.com/aiamblichus/haevn/releases/latest)
    - Download `haevn-extension-vX.Y.Z.zip`
 
-2. **Unzip the file**
+2. **Unzip the file** into a folder you will keep (Chrome ties the extension, and your archive, to the folder's path)
 
    ```bash
    unzip haevn-extension-vX.Y.Z.zip -d haevn-extension
@@ -151,8 +154,7 @@ See the docs site for the exact spec: `Reference → Data Formats → HAEVN Mark
 # Build after code changes
 pnpm run build
 
-# Reload extension (via debug proxy, if configured)
-curl -X POST http://localhost:5556/command -d '{"action": "reload"}'
+# Reload the extension: click the reload icon on its card in chrome://extensions
 
 # Run tests
 pnpm test
@@ -170,16 +172,16 @@ pnpm run lint:fix  # Auto-fix issues
 
 1. **Navigate to a supported AI platform** (e.g., chatgpt.com, claude.ai)
 2. **Click the HAEVN extension icon** in your toolbar
-3. **Click "Sync Current Chat"** to save the conversation
+3. **Click SYNC** to save the conversation
 4. **Open the Archive** (Options page) to view, search, and manage your saved chats
 
 ### Bulk Sync
 
 1. Open the HAEVN Options page (right-click extension icon → Options)
-2. Navigate to the "Providers" tab
-3. Click "Bulk Sync" next to any platform
+2. Choose **Providers** in the left sidebar
+3. Click **SYNC ALL** on a platform's card (or **SYNC ALL** in the popup)
 4. Watch the progress as your entire history is synced
-5. If interrupted, you'll be prompted to resume
+5. If interrupted, you'll be offered to resume
 
 ### Search
 
@@ -190,10 +192,10 @@ pnpm run lint:fix  # Auto-fix issues
 
 ### Export
 
-1. In the Archive, select chats using checkboxes
-2. Click "Export Selected"
-3. Choose format (JSON, Markdown, TXT)
-4. Download begins automatically as a ZIP file
+1. In the Archive, select chats using checkboxes (or click **Export All**)
+2. Click **Export Selected**
+3. One chat: choose HAEVN JSON, HAEVN Markdown, Pi session JSONL or a ZIP. Two or more: the export is a HAEVN ZIP
+4. The download begins automatically
 
 ### HAEVN CLI
 
@@ -202,6 +204,9 @@ HAEVN also includes a terminal CLI for fast retrieval and scripting.
 ```bash
 # Install
 npm install --global @haevn/cli
+
+# Connect: switch on the CLI bridge in the extension's Settings, then
+haevn daemon --api-key <key-from-Settings>   # leave it running
 
 # Help
 haevn --help
@@ -231,6 +236,8 @@ CLI highlights:
 - **Safer payloads** for `get` by default (media omitted unless explicitly requested).
 - **Metadata management** via `haevn info` — view, edit, or AI-generate metadata per chat.
 - **Provider health** via `haevn health` — a read-only check that each web provider you are signed in to still syncs.
+- **Backup and restore** via `haevn backup <dir>` and `haevn restore <dir>` — the whole archive into a folder, unattended, and back exactly (needs Chrome open).
+- **Logs** via `haevn logs` — the extension's recent log entries, with no chat text.
 
 See [CLI README](./cli/README.md) for full setup and command reference.
 
@@ -243,7 +250,7 @@ HAEVN uses a three-tier architecture to work within Chrome MV3 constraints:
 ```
 ┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
 │   Service       │     │   Offscreen      │     │   Web Workers   │
-│   Worker        │────▶│   Document       │────▶│   (6 workers)   │
+│   Worker        │────▶│   Document       │────▶│   (7 workers)   │
 │   (Background)  │     │   (Worker Host)  │     │                 │
 └─────────────────┘     └──────────────────┘     └─────────────────┘
 ```
@@ -252,10 +259,10 @@ HAEVN uses a three-tier architecture to work within Chrome MV3 constraints:
 
 | Component          | Location                                    | Purpose                                     |
 | ------------------ | ------------------------------------------- | ------------------------------------------- |
-| **Message Router** | `src/background/handlers/`                  | Type-safe message dispatch (82 handlers)    |
+| **Message Router** | `src/background/handlers/`                  | Type-safe message dispatch                  |
 | **Provider Layer** | `src/providers/`                            | Platform-specific extraction/transformation |
 | **Persistence**    | `src/services/`                             | IndexedDB (Dexie) + OPFS for media          |
-| **Worker Pool**    | `src/offscreen/`                            | Search, stats, export, import workers       |
+| **Worker Pool**    | `src/offscreen/`                            | Search, stats, export, import, sync, starmap workers |
 | **UI Layer**       | `src/options/`, `src/viewer/`, `src/popup/` | React SPAs for user interaction             |
 
 ### Data Flow
@@ -294,8 +301,8 @@ See `src/model/haevn_model.ts` for the complete type definitions.
 | **Runtime**     | Chrome Extension MV3              |
 | **Frontend**    | React 18, Tailwind CSS, shadcn/ui |
 | **Persistence** | Dexie (IndexedDB), OPFS (media)   |
-| **State**       | Zustand, event-driven messaging   |
-| **Search**      | Lunr.js (Web Worker)              |
+| **State**       | Event-driven messaging            |
+| **Search**      | SQLite FTS5 (WebAssembly, OPFS file, Web Worker) |
 | **Testing**     | Vitest, fake-indexeddb            |
 | **Linting**     | Biome 2.3                         |
 
@@ -317,7 +324,8 @@ haevn/
 │   ├── model/            # HAEVN.Chat type definitions
 │   └── utils/            # Shared utilities
 ├── tests/                # Unit and integration tests
-├── charter/              # Architecture documentation
+├── cli/                  # The haevn command-line tool
+├── docs/                 # The user guide (Astro Starlight)
 ├── dist/                 # Built extension (load in Chrome)
 └── assets/               # Static assets
 ```
@@ -375,9 +383,10 @@ Contributions are welcome! Here's how to get started:
    - `transformer.ts` - Implements `Transformer<TRaw>`
    - `model.ts` - Platform-specific types
    - `provider.ts` - Provider registration
-2. Register in `src/background/init.ts`
-3. Add host permissions in `manifest.json`
-4. Add platform icon in `src/icons/`
+2. Register it in `registerAllProviders()` (`src/providers/index.ts`) and give its definition `hosts` (or `importOnly: true`)
+3. Add host permissions in `src/manifest.json`
+4. Update `src/utils/platform.ts` for detection
+5. Add platform icon in `src/icons/`
 
 ---
 
@@ -393,14 +402,15 @@ Download the latest release from [GitHub Releases](https://github.com/aiamblichu
 
 ### Creating Releases
 
-For maintainers, creating a new release is simple:
+For maintainers: write the release's section of `CHANGELOG.md` (rename `[Unreleased]` to `[vX.Y.Z] - date`), then run the helper, which bumps the version, checks that section, commits, tags and offers to push:
 
 ```bash
-# Quick release (bump version, commit, tag, push)
 pnpm run release:patch  # Bug fixes (1.0.0 → 1.0.1)
 pnpm run release:minor  # New features (1.0.0 → 1.1.0)
 pnpm run release:major  # Breaking changes (1.0.0 → 2.0.0)
 ```
+
+The release notes are that changelog section. The CLI is published to npm from a `cli-vX.Y.Z` tag.
 
 See [docs/RELEASE.md](docs/RELEASE.md) for detailed release documentation.
 
@@ -415,7 +425,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## Acknowledgments
 
 - Built with [shadcn/ui](https://ui.shadcn.com/) components
-- Search powered by [Lunr.js](https://lunrjs.com/)
+- Search powered by [SQLite](https://sqlite.org/) FTS5
 - Icons from respective platform brands
 
 ---

@@ -12,16 +12,20 @@ HAEVN can import conversations from external sources — useful for seeding your
 | Source | Format | How to get it |
 |---|---|---|
 | **ChatGPT** | ZIP file | Settings → Data controls → Export data |
+| **Claude** | ZIP file | Claude's data export. The ZIP holds `conversations.json` and, optionally, `projects.json`; a chat in a project gets the project's instructions as its system prompt and a `project:<name>` tag |
+| **Open WebUI** | `conversations.json`, or a ZIP holding it | Open WebUI's own chat export |
 | **Claude Code** | JSONL file | Local session files in your `.claude/` directory |
 | **Codex** | JSONL file | Local session files in your `.codex/sessions/` directory |
 | **PI** | JSONL file | Local session files in your `.pi/sessions/` directory |
 | **OpenRouter** | JSON file | An OpenRouter chatroom export; every chatroom in it is imported as a chat (see the [OpenRouter page](/platforms/openrouter/)) |
 | **HAEVN archive export** | ZIP | Export All in the Archive, or a multi-chat export |
-| **HAEVN Markdown** | `.md` | YAML-frontmatter markdown transcript |
-| **Fragments** | `.md` | Recovered chats with no online copy, one Markdown file each, imported from the terminal (see [Fragments](/user-guide/fragments/)) |
+| **HAEVN Markdown** | `.md` | YAML-frontmatter markdown transcript. Importing a file written with `--all-branches` is refused |
+| **A HAEVN chat** | `.json` | One chat written by `haevn export --format haevn_json`; terminal only |
+| **An image or a video** | `.png`, `.mp4` and so on | Terminal only: becomes a one-message chat |
+| **Fragments** | `.md` | Recovered chats with no online copy, one Markdown file each, imported from the Import dialog or from the terminal (see [Fragments](/user-guide/fragments/)) |
 
 <Aside>
-  Claude Code, Codex, PI, and OpenRouter are import-only providers right now (no live sync). For Claude Code details, see the [Claude platform page](/platforms/claude/).
+  Claude Code, Codex, PI, OpenRouter and fragments are import-only providers (no live sync). For Claude Code details, see the [Claude platform page](/platforms/claude/).
 </Aside>
 
 ## How to import
@@ -32,11 +36,11 @@ HAEVN can import conversations from external sources — useful for seeding your
 <Steps>
 1. Open the archive (click **Archive** in the HAEVN popup, or right-click the extension icon → **Options**).
 
-2. Click the **IMPORT** button in the archive toolbar.
+2. Click the **Import** button in the archive toolbar. (The **Import** button on a platform's card in **Providers** opens the same dialog on that platform's formats.)
 
-3. In the import dialog, click **Choose file** and select your ZIP or JSON export file.
+3. In the dialog, pick the **Format** from the menu first: it decides how the file is read. The dialog then asks for the kind of file that format takes (a ZIP, a JSON file, `.jsonl` session files, or Markdown files). Drop the file on the dialog or choose it.
 
-4. Click **Import**. HAEVN processes the file and adds the conversations to your archive.
+4. Click **Import**. HAEVN processes the file and adds the conversations to your archive. Fragments show a plan first and wait for your confirmation.
 
 5. The search index rebuilds automatically once the import completes.
 </Steps>
@@ -61,7 +65,7 @@ haevn import --format openrouter ./open-router-chats.json
 haevn import --format markdown ./conversation.md
 ```
 
-Useful flags: `--no-overwrite` to skip existing chat IDs, and `--skip-index` to skip index rebuild after import.
+Useful flags: `--no-overwrite` to skip existing chat IDs, and `--skip-index` to save without indexing for search. The terminal reads the formats in the command's `--format` list (see the [CLI page](/user-guide/cli/#import-from-files)); the ChatGPT, Claude, Open WebUI and HAEVN ZIPs are imported from the dialog.
 
   </TabItem>
 </Tabs>
@@ -93,7 +97,8 @@ For the exact HAEVN Markdown schema (YAML frontmatter + role delimiters), see [R
 - Each conversation is added to your archive with its messages' original timestamps. It is marked as synced at the time of the import, its AI metadata is taken from the file only when the chat has none here yet, and it brings no embeddings. To put an archive back exactly as it was, use [`haevn restore`](/user-guide/backup-restore/)
 - Attachments and images are extracted and stored in OPFS
 - Existing chats are overwritten by default (use `--no-overwrite` in CLI to skip existing IDs)
-- The search index is rebuilt after all conversations are imported (unless `--skip-index` in CLI)
+- The search index is updated after the import: small imports index as they save, and an import of more than 20 chats rebuilds the index once at the end (unless `--skip-index` in the CLI)
+- A chat that could not be saved is reported as an error, not counted as skipped
 
 <Aside type="caution">
   Large exports (thousands of conversations) can take several minutes to process. Keep the Options page open while the import runs.

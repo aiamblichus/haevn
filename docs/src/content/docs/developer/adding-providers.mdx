@@ -44,17 +44,17 @@ src/providers/myplatform/
 
    Export a `Provider` object with your extractor, transformer, and platform metadata (name, icon URL, host patterns).
 
-6. **Register in init.ts**
+6. **Register the provider**
 
-   Add your provider to the provider registry in `src/background/init.ts`.
+   Add it to `registerAllProviders()` in `src/providers/index.ts`, and give its definition `hosts` (the web hostnames a sync matches) or `importOnly: true`. Every JavaScript context that selects a provider calls `registerAllProviders()` first (service worker, content script, bulk-sync worker).
 
 7. **Add host permissions**
 
-   Add the platform's domain to `manifest.json`'s `host_permissions` array.
+   Add the platform's domain to `src/manifest.json`'s `host_permissions` array (and to the content script's `matches` for a platform you sync from the page).
 
 8. **Add platform detection**
 
-   Update `src/utils/platform.ts` to recognize the platform's URLs and return the correct provider ID.
+   Update `src/utils/platform.ts` to recognize the platform's URLs.
 </Steps>
 
 <Aside type="tip">

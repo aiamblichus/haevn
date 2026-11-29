@@ -44,7 +44,7 @@ Platform (DOM/API) → Extractor → Transformer → HAEVN.Chat → Repository �
 | Path                        | Purpose                                           |
 | --------------------------- | ------------------------------------------------- |
 | `src/providers/{platform}/` | Extractor + Transformer for each platform         |
-| `src/background/handlers/`  | Message routing (82 handlers)                     |
+| `src/background/handlers/`  | Message routing                                   |
 | `src/services/`             | ChatRepository, SearchIndexManager, SearchService |
 | `src/offscreen/`            | Offscreen document + worker pool                  |
 | `src/popup/`                | Extension popup UI                                |
@@ -52,4 +52,4 @@ Platform (DOM/API) → Extractor → Transformer → HAEVN.Chat → Repository �
 | `src/viewer/`               | Standalone conversation viewer                    |
 | `src/content/`              | Content script injected into platform pages       |
 
-See the [charter/architecture/](https://github.com/aiamblichus/haevn/tree/main/charter/architecture/) directory in the repo for detailed architecture documents and Mermaid diagrams.
+The repository's [`AGENTS.md`](https://github.com/aiamblichus/haevn/blob/main/AGENTS.md) summarises the architecture and the rules of the code.

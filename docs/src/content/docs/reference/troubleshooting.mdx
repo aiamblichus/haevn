@@ -5,13 +5,21 @@ description: Solutions to common HAEVN issues.
 
 import { Aside } from "@astrojs/starlight/components";
 
+## Open the console
+
+Several fixes below run a command in the console of the archive page. Right-click the archive page (Options) and choose **Inspect**, or press F12 (Cmd+Option+J on a Mac, Ctrl+Shift+J elsewhere), then open the **Console** tab and type the command. The `haevnDebug` commands exist on that page only.
+
+---
+
 ## Search returns no results
 
-**Symptom:** Typing in the search box shows "No results" or "SCANNED 0 CHATS".
+**Symptom:** Typing in the search box shows "No results."
 
-**Cause:** The search index may be empty or corrupted.
+**Causes and fixes:**
 
-**Fix:** Open the browser DevTools console on the Options page and run:
+1. **The index is rebuilding.** After an update that changes the index, after a bulk sync and after an import of more than 20 chats, HAEVN rebuilds the search index in the background. During that, the archive shows "Search index is rebuilding (N%). Search again when it finishes." and `haevn search` fails with "Search index is rebuilding" (exit code 1). Wait for it to finish; you do not need to do anything.
+2. **The last rebuild failed.** The archive then says "Search index is incomplete: the last rebuild failed. Some chats may be missing from these results. Reload the extension to rebuild it." Reload the extension from `chrome://extensions`.
+3. **The index is empty or wrong with no notice.** Open the console on the Options page and run:
 
 ```js
 haevnDebug.rebuildIndex();
@@ -29,7 +37,8 @@ This rebuilds the index from scratch. For large archives (1000+ conversations), 
 
 1. **You're on an unsupported page** — the popup shows a list of supported platforms. Navigate to one of them and try again.
 2. **Extension not loaded** — go to `chrome://extensions` and check that HAEVN is enabled and has no errors.
-3. **Build is outdated** — if you're loading the extension manually, reload it from `chrome://extensions`.
+3. **Build is outdated** — if you loaded the extension manually, reload it from `chrome://extensions`.
+4. **You are not signed in to the platform** — HAEVN reads chats with your browser session. Sign in on the platform's own page and try again.
 
 ---
 
@@ -82,7 +91,23 @@ If storage is near the quota, try exporting and deleting older conversations to 
 2. Find HAEVN and click the **reload** icon (circular arrow).
 3. Try clicking the HAEVN icon again.
 
-If the problem persists, check the extension's error log: click **Details** on the HAEVN extension card, then **Inspect views** → **background page** to see any errors in the service worker console.
+If the problem persists, check the extension's error log: click **Details** on the HAEVN extension card, then **Inspect views** → **service worker** (older Chrome versions call it **background page**) to see any errors in the service worker console.
+
+---
+
+## The CLI does not connect
+
+**Symptom:** `haevn list` or another command says the extension did not reconnect, or `haevn backup` exits with code 75 or 1.
+
+**Check, in this order:**
+
+1. Chrome is open and the HAEVN extension is loaded and enabled.
+2. In **Settings**, the **CLI Integration** card has **Enable extension WebSocket bridge** ticked.
+3. The daemon is running with the key the card shows (`haevn daemon --api-key <key>`), on the port the card shows. `backup` and `restore` start their own daemon, but every other command needs this one.
+4. `~/.haevn/config.json` holds the same key. If you pressed **Regenerate**, the old key is dead: copy the new one.
+5. Open the Options page to wake the extension, then retry.
+
+See [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension). `haevn logs --level warn` shows what the extension logged.
 
 ---
 

@@ -9,21 +9,24 @@ The canonical data format is documented in the [Data Formats reference](/referen
 
 | Layer | Technology | What's stored |
 |---|---|---|
-| Primary store | IndexedDB (Dexie) | Chat metadata, message content, thumbnails |
+| Primary store | IndexedDB (Dexie) | Chat records, messages, AI metadata, embeddings, queues, thumbnails |
 | Media store | OPFS | Full-size images, documents, audio, video |
 | Search index | OPFS (SQLite FTS5) | The full-text index (`src/services/searchIndex.ts`); Dexie has had no search table since version 21 |
 | Config | chrome.storage.local | Settings, operational state |
 
 ## Dexie schema (key tables)
 
-- **`chats`** — one record per conversation (metadata + message tree)
+- **`chats`** — one record per conversation: its metadata and sync state, not its messages
+- **`chatMessages`** — one record per message, keyed by chat and message id (messages live here, not inside the chat record, since database version 17)
+- **`chatMetadata`**, **`metadataQueue`** — AI metadata and its generation queue
+- **`chatEmbeddings`**, **`embeddingQueue`**, **`starmapLayout`** — Starmap embeddings, their queue and the cached layout
 - **`thumbnails`** — compressed image thumbnails (for Gallery view)
 - **`operationalState`** — bulk sync state machine (survives service worker restarts)
 
 ## Soft delete
 
-Conversations are soft-deleted (a `deletedAt` flag is set). They're filtered out at query time via compound indexes. The **Janitor service** runs every 30 minutes to permanently remove soft-deleted records and their associated OPFS media.
+Conversations are soft-deleted (`deleted` is set to 1 and `deletedAt` records when). They're filtered out at query time via compound indexes, and the archive offers an Undo for five minutes. The **Janitor service** runs at start and every 30 minutes to permanently remove soft-deleted records, once the five minutes have passed, with their embeddings and associated OPFS media. Once a day it also sweeps media files that no message refers to (`haevnDebug.mediaSweep()` shows what it would delete).
 
 ## Message tree
 
-Conversations store a flat map of messages keyed by ID, with each message holding a `parentId` reference. This represents the branching structure of conversations where multiple response paths exist. The Viewer reconstructs the tree from this flat map for display.
+Messages are stored flat, one record per message in `chatMessages`, each holding a `parentId` and its `childrenIds`. This represents the branching structure of conversations where multiple response paths exist. Exports assemble the messages back into the map shown in [Data Formats](/reference/data-formats/). The Viewer reconstructs the tree for display. Chats stored before the move are transferred once at startup.

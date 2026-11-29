@@ -126,11 +126,11 @@ Run `pnpm run lint:fix` before committing to auto-fix style issues.
 - **Clear description**: What and why
 - **Tests**: Add tests for new functionality
 - **Documentation**: Update docs if needed
-- **Changelog**: No need to update CHANGELOG.md (automated)
+- **Changelog**: you don't edit `CHANGELOG.md`. A maintainer writes it at release time. If your change is one users should read about, say so in the PR description in a sentence.
 
 ## 🏷️ Versioning & Releases
 
-This project uses [Semantic Versioning](https://semver.org/). We automate releases based on conventional commits.
+This project uses [Semantic Versioning](https://semver.org/). A release is a git tag that GitHub Actions builds. The maintainer chooses the version number and writes the release notes in `CHANGELOG.md`; nothing is generated from your commit messages.
 
 ### Commit Message Format
 
@@ -146,8 +146,8 @@ Please follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 #### Types
 
-- `feat`: New feature (triggers minor version bump)
-- `fix`: Bug fix (triggers patch version bump)
+- `feat`: New feature
+- `fix`: Bug fix
 - `docs`: Documentation changes
 - `style`: Code style changes (formatting, etc.)
 - `refactor`: Code refactoring
@@ -164,7 +164,7 @@ feat!: redesign export format
 BREAKING CHANGE: Export format changed from v1 to v2.
 ```
 
-This triggers a major version bump.
+A breaking change makes the maintainer choose a major version.
 
 ### Release Process
 
@@ -177,7 +177,7 @@ pnpm run release:minor  # For new features
 pnpm run release:major  # For breaking changes
 ```
 
-See [docs/RELEASE.md](docs/RELEASE.md) for details.
+See [docs/RELEASE.md](../docs/RELEASE.md) for details.
 
 ## 🌐 Adding a New Platform
 

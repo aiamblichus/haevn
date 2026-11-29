@@ -7,7 +7,7 @@ import { Aside, Badge } from '@astrojs/starlight/components';
 
 <Badge text="Navigation sync" variant="caution" /> <Badge text="Slower" variant="note" />
 
-HAEVN syncs Gemini by navigating through your conversation list in the browser. Because Gemini doesn't expose a public API for conversation history, HAEVN needs to navigate each conversation to extract its content.
+HAEVN syncs Gemini by opening each conversation in a tab and reading the page, because Gemini offers no API for conversation history. The list of your chats comes from the same list request Gemini's own page makes (a hundred chats at a time), so HAEVN no longer opens or scrolls Gemini's sidebar to find them.
 
 ## Supported URLs
 
@@ -19,8 +19,8 @@ HAEVN syncs Gemini by navigating through your conversation list in the browser. 
 | Content | Supported |
 |---|---|
 | Text messages | ✅ |
-| User-uploaded images | ✅ |
-| Gemini-generated images | ✅ |
+| User-uploaded images | ✅ (stored at full size) |
+| Gemini-generated images | ✅ (stored at full size) |
 | File attachments | ✅ |
 | Web search grounding | ✅ |
 | Gems (custom personas) conversations | ✅ |
@@ -28,11 +28,13 @@ HAEVN syncs Gemini by navigating through your conversation list in the browser. 
 
 ## Bulk sync behavior
 
-Because Gemini sync uses navigation, bulk sync requires the Gemini tab to remain open and visible. HAEVN will navigate through your conversation list automatically — don't close the Gemini tab or navigate away while a bulk sync is running.
+Because Gemini sync reads each chat's page, bulk sync requires the extraction tab to remain open and visible: Gemini renders a chat only while its tab is in the foreground. Don't close the tab, switch away from it or minimise the window while a bulk sync is running.
 
 <Aside type="caution">
-  Navigation-based sync is slower than API sync. Expect roughly 3–5 seconds per conversation. A large Gemini archive (500+ conversations) can take 30+ minutes to fully sync.
+  Navigation-based sync is slower than API sync, and Gemini is the slowest platform. A large Gemini archive (hundreds of conversations) can take a long time to sync. Chats keep Gemini's own title (at most 100 characters). When a picture cannot be stored (an image that is gone, for example), the bulk sync's summary says how many; the log says which chat and why.
 </Aside>
+
+Chats synced by an older version may hold a Gemini image link that has stopped working. To repair them, run a bulk sync with **OVERWRITE EXISTING** ticked in the popup, or sync the chat again from the popup.
 
 ## Known limitations
 

@@ -60,7 +60,7 @@
 
 <!-- This section is for maintainers only -->
 
-- [ ] Update CHANGELOG.md if needed (usually automated)
+- [ ] Changes users should read about carry a `Changelog:` trailer on the merge; the maintainer folds them into `CHANGELOG.md` at release (`[Unreleased]` is renamed to `[vX.Y.Z]` in the version-bump commit)
 - [ ] Version bump considerations:
   - [ ] Patch: Bug fixes only
   - [ ] Minor: New features, backward compatible

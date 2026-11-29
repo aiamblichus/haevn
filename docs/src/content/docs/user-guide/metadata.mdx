@@ -54,7 +54,7 @@ For each chat, the AI produces:
 
 7. Optionally check **Auto-generate metadata for newly synced / imported chats** to process chats as they arrive.
 
-8. Optionally check **Index existing chats without metadata** to enqueue your entire backlog immediately.
+8. Optionally check **Queue existing chats without metadata** to enqueue your entire backlog immediately.
 
 </Steps>
 
@@ -69,20 +69,28 @@ For each chat, the AI produces:
 
 HAEVN processes chats asynchronously via a background queue so your browser stays responsive.
 
-The queue status panel shows counts for **pending**, **processing**, **failed**, and **unindexed** chats. It polls every 4 seconds while the AI is enabled.
+The queue status line shows how many chats are **queued**, how many are **processing**, and how many are **unprocessable**, or **Idle** when none are. It refreshes every 4 seconds while the AI is enabled.
 
 When the top bar shows a ticker like _"METADATA READY: 'Some Chat Title'"_ — that's the real-time notification that a chat just finished processing.
 
+### When generation fails
+
+HAEVN tries a chat up to three times. A chat that fails three times is counted as **unprocessable** and is left alone. **Retry failed**, beside that count, puts only those chats back on the queue. Changing the model, the URL or the extra request parameters retries them too, since the cause is usually one of those.
+
+- **Extra request parameters (JSON)** is a JSON object sent with every request to your endpoint, after the defaults. It is how you pass a host's own switches. For LM Studio, `{"reasoning_effort": "none"}` turns a model's thinking off. Hosts name these switches differently: check your host's documentation. `model` and `messages` in it are ignored.
+- The reply is limited to 5,000 tokens.
+- A `<think>` or `<thinking>` block at the very start of a reply is ignored, so a reasoning model's notes do not end up in a title.
+
 ### Rebuild all
 
-The **Rebuild All** button deletes all existing metadata and re-enqueues every chat for fresh AI generation. Use this when:
+The **Rebuild all** button deletes all existing metadata and re-enqueues every chat for fresh AI generation. Use this when:
 
 - You've changed your category list and want everything re-classified.
 - You've switched models and want consistent output.
 - You've edited the categories and descriptions and want the AI to reapply them.
 
 <Aside type="caution">
-  Rebuild All is destructive — any metadata you've set manually (via the CLI
+  Rebuild all is destructive — any metadata you've set manually (via the CLI
   `info` command or the Edit Metadata button) will be overwritten by the AI.
 </Aside>
 
@@ -114,8 +122,8 @@ The AI always has access to a built-in **Other** fallback for chats that don't f
 Once chats have been indexed, the **Category** dropdown appears in the archive toolbar alongside the Platform filter. Select any category to show only matching chats.
 
 <Aside>
-  The **Unset** option in the Category filter shows chats that haven't been
-  indexed yet.
+  The **Not indexed** option in the Category filter shows chats that haven't
+  been indexed yet.
 </Aside>
 
 ---
@@ -248,7 +256,7 @@ Return your findings as:
 
 </details>
 
-Once you have a proposed list, enter the categories in **Settings → Metadata Categories** with name and description, then trigger **Rebuild All** to re-index your archive with the new taxonomy.
+Once you have a proposed list, enter the categories in **Settings → Metadata Categories** with name and description, then trigger **Rebuild all** to re-index your archive with the new taxonomy.
 
 ---
 
@@ -270,3 +278,7 @@ haevn info <chatId> --generate
 ```
 
 You can also click the tag icon (or **Edit Metadata** button) in the archive row to edit metadata inline from the UI.
+
+## Starmap
+
+The [Starmap](/user-guide/starmap/) draws your chats as a 3D map from embeddings of their metadata. It builds on AI metadata: a chat needs metadata before it can be on the map.

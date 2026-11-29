@@ -7,19 +7,19 @@ import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
 
 **HAEVN** is a Chrome extension that captures your AI conversations and stores them permanently in your browser — searchable, exportable, and entirely yours.
 
-Every conversation you have with ChatGPT, Claude, Gemini, or any other supported platform lives only as long as that company decides to keep it. HAEVN changes that. With one click, it pulls a conversation into a local archive that never expires and never requires a subscription. The archive stays on your machine unless you turn on AI metadata or starmap embeddings and set an endpoint.
+Every conversation you have with ChatGPT, Claude, Gemini, or any other supported platform lives only as long as that company decides to keep it. HAEVN changes that. With one click, it pulls a conversation into a local archive that never expires and never requires a subscription. The archive stays on your machine unless you turn on [AI metadata](/user-guide/metadata/) or [Starmap](/user-guide/starmap/) embeddings and set an endpoint.
 
 ## How it works
 
 <CardGrid>
   <Card title="Sync" icon="down-caret">
-    Visit any supported AI platform and click the HAEVN icon to save the current conversation. Or sync your entire history at once with Bulk Sync.
+    Visit any supported AI platform and click the HAEVN icon to save the current conversation. Or sync your entire history from a platform at once with Sync All (a bulk sync).
   </Card>
   <Card title="Search" icon="magnifier">
     Full-text search across every conversation you've ever had — across all platforms — in milliseconds.
   </Card>
   <Card title="Own it" icon="document">
-    Your archive lives in your browser's local storage. HAEVN runs no servers of its own, and no account is required. Export to JSON or Markdown anytime.
+    Your archive lives in your browser's local storage. HAEVN runs no servers of its own, and no account is required. Export a chat to JSON or Markdown, or many chats to a ZIP, anytime. The `haevn` command-line tool backs the whole archive up to a folder.
   </Card>
 </CardGrid>
 
@@ -51,7 +51,7 @@ HAEVN currently syncs from 9 platforms:
 | Grok | grok.com |
 
 <Aside type="tip">
-  You can also **import** existing exports from ChatGPT's native ZIP format, or from a previous HAEVN archive export.
+  You can also **import** existing exports: ChatGPT's and Claude's backup ZIPs, Open WebUI's `conversations.json`, a previous HAEVN archive export, and local Claude Code, Codex, Pi and OpenRouter files. See [Import](/user-guide/import/).
 </Aside>
 
 ## Next steps
