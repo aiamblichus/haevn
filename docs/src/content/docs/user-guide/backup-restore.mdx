@@ -36,7 +36,7 @@ haevn backup ~/backups/haevn            # the archive, into that directory
 haevn backup ~/backups/haevn --wait 120 # give Chrome two minutes to connect
 ```
 
-It needs Chrome open with the HAEVN extension and its CLI bridge switched on, and the API key saved in `~/.haevn/config.json`. If no daemon is listening, it starts its own and stops it when it is done. A daemon that is already running is used as it is, so restart it after an upgrade.
+It needs three things, set up once as described in [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension): Chrome open with the HAEVN extension, the extension's CLI bridge switched on in **Settings**, and the extension's API key saved in `~/.haevn/config.json` (running `haevn daemon --api-key <key>` once writes it). You do not have to start the daemon yourself: if none is listening, `haevn backup` starts its own for the run and stops it when it is done. A daemon that is already running is used as it is, so restart it after you upgrade the CLI. Use a CLI and an extension from the same release; if their backup protocols differ, the run stops and says which to update.
 
 A run writes into `<dir>.partial` and swaps it for `<dir>` only when every file has arrived and its size matches what the extension said. A failed run leaves the previous backup as it was, with no `.partial` behind. One chat or file that cannot be read fails the whole run. A chat you delete while the run is going is left out and listed in the manifest's `vanished`.
 
@@ -47,6 +47,16 @@ Options:
 - `--wait <s>`: seconds to wait for the extension to connect, or to come back after the connection was lost. Default 60.
 
 There is no limit on the whole run. A connection that keeps dropping can cost up to `--wait` each time, so a scheduled job should be bounded by its runner's own time limit. A run that gets SIGTERM ends cleanly.
+
+### Run it on a schedule
+
+A backup needs Chrome to be running, so a scheduled run works on a machine where Chrome stays open (a desktop that is logged in). If Chrome is closed, `haevn backup` waits `--wait` seconds and exits with 75, and nothing is written. A nightly job with cron (`crontab -e`; use the full path that `which haevn` prints):
+
+```text
+0 3 * * * /usr/local/bin/haevn backup "$HOME/backups/haevn" --wait 300
+```
+
+A launchd job on macOS or a systemd timer on Linux runs the same command. Each run replaces the previous backup in the folder, so keep older copies yourself if you want them (copy the folder, or back it up with your usual tool).
 
 ### Exit codes
 
@@ -76,13 +86,13 @@ Chats that are not in your archive are added. That includes a chat you deleted a
   **On an archive you are still using, a full restore rolls back.** A chat that is in both is replaced by the backup's older copy, and what it gained since (new messages, a title you corrected, new metadata) is lost. A web chat can be synced again. A Claude Code, Codex or Pi session whose file you no longer have cannot. To get one chat back, use `--chat`. Always look at `--dry-run` first.
 </Aside>
 
-Before it writes anything, restore checks the backup. The manifest must be a haevn backup of a version this CLI reads, the extension's archive must not be older than the backup, and every file's size and SHA-256 must match `index.jsonl`. A damaged backup is refused with nothing written, and the message names the files.
+Before it writes anything, restore checks the backup. The manifest must be a haevn backup of a version this CLI reads, the extension's archive schema must not be older than the backup's (a backup made by a newer HAEVN will not go into an older extension: update the extension first), and every file's size and SHA-256 must match `index.jsonl`. A damaged backup is refused with nothing written, and the message names the files.
 
 Then it shows what it will do and asks. The answer is no unless it is `y` or `yes`:
 
 ```text
 Restore from /restored/haevn/archive
-  backup taken 2026-11-23 03:00, 2,812 chats, 1.7 GB (haevn 1.9.0)
+  backup taken 2026-11-23 03:00, 2,812 chats, 1.7 GB (haevn 1.3.0)
 
   1,204  chats are in your archive now: each is replaced by the backup's copy.
          37 of them were synced again since the backup.
@@ -105,7 +115,7 @@ Options:
 - `--yes`: do not ask. Required when there is no terminal: without it, a restore that cannot ask exits 1.
 - `--wait <s>`: as for `backup`. Default 60.
 
-It needs Chrome open with the HAEVN extension and its CLI bridge on, and the API key saved in `~/.haevn/config.json`. The extension holds its operation lock for the length of the run, so a sync, an import or an export waits.
+It needs what `backup` needs (Chrome open, the CLI bridge on, the key in `~/.haevn/config.json`) and starts its own daemon when none is listening. The extension holds its operation lock for the length of the run, so a sync, an import or an export waits.
 
 ### Exit codes
 
@@ -117,6 +127,8 @@ It needs Chrome open with the HAEVN extension and its CLI bridge on, and the API
 
 The [CLI reference](https://github.com/aiamblichus/haevn/blob/main/cli/README.md) has the full exit-code tables.
 
+For a wrong API key or an extension that does not connect, see [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension).
+
 When a run ends after the extension had begun, whatever the code, the line on stderr says so. Run the same command again to finish the restore: an interrupted restore leaves every chat either restored or as it was.
 
 If every chat is in but the search index could not be brought up to date, the run exits 1 and says so. Search may miss chats until the index is rebuilt. Run `haevnDebug.rebuildIndex()` in the archive page's console, or run the same command again.
@@ -124,9 +136,9 @@ If every chat is in but the search index could not be brought up to date, the ru
 ## Restoring on a new machine
 
 <Steps>
-1. Install the `haevn` CLI from the [CLI page](/user-guide/cli/). Use a version that has `backup` and `restore`.
+1. Install the `haevn` CLI: `npm install --global @haevn/cli`. Backup and restore are in v1.3.0 and later.
 
-2. Install the HAEVN extension in Chrome, open its archive page, and switch on the CLI bridge in Settings. Copy the API key into `~/.haevn/config.json`.
+2. Install the HAEVN extension in Chrome from the same release ([Installation](/getting-started/installation/)). Open its archive page, go to **Settings**, switch on the CLI bridge, and copy the API key. Run `haevn daemon --api-key <key>` once to save it in `~/.haevn/config.json`, then stop the daemon with Ctrl+C. See [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension).
 
 3. Run `haevn restore <dir> --dry-run` and read what it says. Then run `haevn restore <dir>` and answer `y`.
 

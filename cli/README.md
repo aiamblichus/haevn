@@ -48,6 +48,7 @@ Options:
 - `-p, --platform <name>` - Filter by platform (claude, chatgpt, gemini, etc.)
 - `-l, --limit <n>` - Max chats to return (default: 20), with at most 4 matching messages from each. `--platform`, `--category`, `--after` and `--before` narrow the chats first, so the limit counts the chats that pass them. When more chats matched, the text output ends with a line saying so and the JSON has `"hasMore": true`
 - `-c, --context <chars>` - Context on each side of a match (default: 120); a result shows up to three such passages when matches are far apart
+- `--category <name>` - Only chats in this metadata category (`_unset` for chats with no metadata yet)
 - `-f, --format <fmt>` - Output format (text, json)
 - `--no-metadata` - Skip chat metadata in output (default includes metadata)
 - `--after <date>` - Only messages after date (YYYY-MM-DD)
@@ -144,7 +145,8 @@ Options:
 - `--all-branches` - Get the whole chat, every branch once, instead of one branch (see below; not with `-m`, `--head` or `--tail`, which pick one branch and are refused)
 - `-f, --format <fmt>` - Output format (markdown, json)
 - `-o, --output <file>` - Write to file
-- `--include-metadata` - Include timestamps/model info (default: true). For a chat with a rough date, the header gives its label (`c. Mar 2024`, `undated`) in place of a time
+- `--head <n>`, `-t, --tail <n>` - Only the first or the last n messages of the branch (not with `--all-branches`)
+- `--no-include-metadata` - Leave out the timestamps and model info, which are included by default. For a chat with a rough date, the header gives its label (`c. Mar 2024`, `undated`) in place of a time
 - `--include-media` - Save the images, videos, audio and files of what is shown (see below; default: false)
 - `--include-thinking` - Include full thinking blocks (default: false, otherwise truncated preview)
 - `--skip-system` - Skip system instructions in output (default: false)
@@ -181,6 +183,7 @@ Options:
 - `--sort <field>` - Sort by (lastSynced, title, messageCount)
 - `-f, --format <fmt>` - Output format (text, json)
 - `--after <date>` - Only chats after date
+- `-m, --include-metadata <keys>` - Add metadata to each chat: a comma-separated list of `description`, `synopsis`, `categories`, `keywords`, or `all` for the four
 
 To read every chat, page with `--offset`. The JSON output has `hasMore`, which is true while chats follow the page; the next page starts at `--offset` plus `--limit`. `--after` filters the chats of each page, so a page can hold fewer than `--limit` chats while `hasMore` is still true.
 
@@ -350,7 +353,7 @@ Restore puts the chats of a `haevn backup` directory back into the HAEVN of the 
 
 **On an archive you are still using, a full restore rolls back.** A chat that is in both is replaced by the backup's older copy, and what it gained since (new messages, a title you corrected, new metadata) is lost. A web chat can be synced again; a Claude Code, Codex or Pi session whose file you no longer have cannot. To get one chat back, use `--chat`. Always look at `--dry-run` first: it says how many chats would be replaced and how many added.
 
-**On a new machine:** install the extension, open the archive page, switch on the CLI bridge and copy its API key into `~/.haevn/config.json` (Settings, CLI bridge), then run `haevn restore`. Your settings and keys are not in a backup: set the metadata endpoint, Open WebUI instances and the rest again by hand. Search fills in as the index is rebuilt after the restore; thumbnails come back as they are made.
+**On a new machine:** install the extension, open the archive page, switch on the CLI bridge in Settings (CLI Integration card), run `haevn daemon --api-key <key>` once to save the key in `~/.haevn/config.json` (see Setup), then run `haevn restore`. Your settings and keys are not in a backup: set the metadata endpoint, Open WebUI instances and the rest again by hand. Search fills in as the index is rebuilt after the restore; thumbnails come back as they are made.
 
 An interrupted restore leaves every chat either restored or as it was; run the same command again to finish it.
 
@@ -402,8 +405,10 @@ haevn daemon --api-key <key> --port 5517
 ```
 
 Options:
-- `-k, --api-key <key>` - API key from HAEVN extension settings
+- `-k, --api-key <key>` - API key from the extension's Settings page (CLI Integration card)
 - `-p, --port <n>` - Port (default: 5517)
+
+The daemon runs in the foreground, listens on `127.0.0.1`, and waits for the extension to connect. On start it writes its port and key to `~/.haevn/config.json` (see Setup). Every command except `backup` and `restore` needs a daemon running; those two start their own when none is listening.
 
 ### `import` - Import transcript artifacts
 
@@ -440,6 +445,7 @@ Options:
 - `--format <fmt>` - Input format (`claude_code`, `codex`, `pi`, `openrouter`, `haevn_json`, `markdown`, `fragment`, `image`, `video`)
 - `--dry-run` - `fragment` only: say what each file would do (its state, turns, date and warnings), write nothing. Any other format refuses it, so a dry run never imports
 - `--assign-ids` - `fragment` only: write `id: <uuid>` into each file that has none, as the first line of its frontmatter (or a block holding only that line, in front of a file with none), and change nothing else; with `--dry-run` it changes no file and says which it would. This rewrites your files, so it is opt-in. An id goes only to a file the import would then accept, and a dry run decides the same: a file with an empty body or a bad date, a frontmatter that does not begin with a `key: value` line at the left margin, a read-only file, or a file saved while the command ran is left as it is, stays `no-id` in the plan, and says why. The file keeps its permissions. A symlink named on the command line is written through to its target; a symlink inside a folder is not read, and is counted
+- `--prompt <text>` - `image` and `video` only: text to attach to the imported picture or video as the prompt
 - `--no-overwrite` - Skip chats that already exist (default: overwrite existing IDs)
 - `--skip-index` - Save the chats without indexing them for search; they are not searchable until the extension next rebuilds its index (default: index them as they are saved; more than 20 files rebuild the index once at the end)
 
@@ -453,15 +459,31 @@ Notes:
 
 ## Setup
 
-1. Open HAEVN extension Settings and copy your CLI API key.
-2. In a terminal, start daemon:
+The CLI does not read your archive itself. It asks the HAEVN extension in your running Chrome, through the daemon. Use a CLI and an extension from the same release (`backup` and `restore` check that their backup protocols match and say which side to update).
+
+1. In Chrome, open the archive page (right-click the HAEVN icon, **Options**), go to **Settings**, and in the **CLI Integration** card tick **Enable extension WebSocket bridge** (off by default). The card shows the **API key** (with Copy and Regenerate) and the **Daemon port** (default 5517).
+2. In a terminal, start the daemon and leave it running:
    ```bash
    haevn daemon --api-key <your-key>
    ```
-3. In another terminal, run CLI commands:
+   It saves the port and key to `~/.haevn/config.json`, so you give them once.
+3. In another terminal, with Chrome open, run CLI commands:
    ```bash
    haevn list -l 5
    ```
+
+`~/.haevn/config.json` holds two keys and nothing else:
+
+```json
+{
+  "port": 5517,
+  "apiKey": "<the key from Settings>"
+}
+```
+
+Treat the file like a password (`chmod 600 ~/.haevn/config.json`). A flag overrides it for one run.
+
+Without a key the commands say `No API key found in ~/.haevn/config.json`. With the bridge off, Chrome closed or a wrong key, the extension does not connect: a command retries for about 30 seconds and then says the extension did not reconnect; `backup` and `restore` exit 75 when nothing connected within `--wait`.
 
 ## Output Formats
 
@@ -506,8 +528,8 @@ pnpm run cli:release:patch
 # or: cli:release:minor / cli:release:major
 ```
 
-This bumps `cli/package.json`, creates a `cli-vX.Y.Z` tag, and pushes it.
-GitHub Actions workflow `.github/workflows/publish-cli.yml` then publishes to npm.
+This bumps `cli/package.json`, creates a `cli-vX.Y.Z` tag, and pushes it to `upstream` (it asks before it commits and before it pushes).
+GitHub Actions workflow `.github/workflows/publish-cli.yml` then publishes to npm. The tag's version must equal the version in `cli/package.json`, or the workflow stops.
 
 ### Manual
 
@@ -522,7 +544,8 @@ Notes:
 - Package name: `@haevn/cli`
 - Access: public (configured via `publishConfig.access`)
 - `prepublishOnly` runs build + typecheck automatically
-- CI publish requires repo secret `NPM_TOKEN`
+- CI signs in to npm with trusted publishing (OIDC): the package's settings on npmjs.com name `publish-cli.yml` and the GitHub environment `prod`, and no secret is needed. The fallback is the `NPM_TOKEN` secret of the `prod` environment (an environment secret, not a repository secret)
+- A tag run needs a `cli-v*` deployment tag rule on the `prod` environment
 
 ## Architecture
 
@@ -538,7 +561,12 @@ cli/
 │   │   ├── info.ts
 │   │   ├── export.ts
 │   │   ├── import.ts
+│   │   ├── health.ts
+│   │   ├── logs.ts
+│   │   ├── backup.ts
+│   │   ├── restore.ts
 │   │   └── daemon.ts
+│   ├── backup/           # Backup and restore engines
 │   ├── daemon/           # Daemon client and config
 │   │   ├── client.ts
 │   │   ├── server.ts

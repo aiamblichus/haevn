@@ -3,9 +3,10 @@ title: HAEVN CLI
 description: Use HAEVN from your terminal for search, branch navigation, imports, and exports.
 ---
 
-The HAEVN CLI (`haevn`) gives you fast terminal access to your local archive.
+The HAEVN CLI (`haevn`) gives you terminal access to your local archive. It does not hold a copy of your chats: it asks the extension in your running Chrome, through a small local program (the daemon).
 
 Use it when you want to:
+- back the whole archive up to a folder, unattended, and restore it ([Backup and Restore](/user-guide/backup-restore/)),
 - search quickly across large archives,
 - inspect branch topology,
 - fetch one exact thread for writing/research,
@@ -13,45 +14,90 @@ Use it when you want to:
 
 ## Setup
 
-1. Install the CLI:
+1. Install the CLI. It needs Node.js 20.3 or later.
 
-```bash
-npm install --global @haevn/cli
-# or: pnpm add --global @haevn/cli
+   ```bash
+   npm install --global @haevn/cli
+   # or: pnpm add --global @haevn/cli
+   ```
+
+2. Connect it to the extension (below).
+3. Run commands, for example `haevn list -l 5`.
+
+Use a CLI and an extension from the same release. `haevn --version` prints the CLI's.
+
+## Connect the CLI to the extension
+
+Three things have to be true: the extension's bridge is on, the daemon is running with the extension's API key, and Chrome is open.
+
+1. **Switch on the bridge.** Open the archive page (right-click the HAEVN icon, **Options**), choose **Settings** in the left sidebar, and find the **CLI Integration** card. Tick **Enable extension WebSocket bridge**. It is off by default.
+2. **Copy the API key.** The same card shows it in the **API key** field, with **Copy** and **Regenerate** buttons. Regenerating makes a new key and cuts the daemon's current connection, so you would start the daemon again with the new key. The card also shows the **Daemon port** (default 5517); change it only if another program uses that port.
+3. **Start the daemon** in a terminal and leave it running:
+
+   ```bash
+   haevn daemon --api-key <your-key>
+   ```
+
+   It runs in the foreground and waits for the extension to connect. On start it saves the port and the key to `~/.haevn/config.json`, so you give the key once.
+4. **Run commands** in another terminal. Chrome must stay open with the extension loaded: the extension connects out to the daemon, and every command is answered by the extension. If Chrome was closed or the extension was asleep, a command waits and retries for up to about 30 seconds before it says the extension did not reconnect; opening the Options page wakes it.
+
+`~/.haevn/config.json` holds two keys and nothing else:
+
+```json
+{
+  "port": 5517,
+  "apiKey": "<the key from Settings>"
+}
 ```
 
-2. Open HAEVN extension **Settings** and copy your CLI API key.
-3. Start the daemon:
+Anyone who can read that file can use your daemon, so keep it private (`chmod 600 ~/.haevn/config.json`). The daemon listens on `127.0.0.1` only. A flag (`--port`, `--api-key`) overrides the file for one run. You can also write the file by hand instead of running `haevn daemon`.
 
-```bash
-haevn daemon --api-key <your-key>
-```
+**Which commands need the daemon running?** `list`, `search`, `get`, `branches`, `info`, `export`, `import`, `health` and `logs` need `haevn daemon` running in another terminal. `backup` and `restore` do not: if nothing is listening on the port, they start a daemon of their own for the run and stop it at the end (they do read the key from `~/.haevn/config.json`, so run `haevn daemon --api-key <key>` once, or write the file). If a daemon is already running they use it, so restart it after you upgrade the CLI.
 
-4. In another terminal, run commands:
+**Version.** `backup` and `restore` check that the CLI and the extension speak the same backup protocol, and stop with a message that names the side to update when they do not. v1.3.0 of the CLI and of the extension speak the same one. The other commands do not compare versions, but a newer CLI can ask an older extension for something it lacks: keep the two on the same release.
 
-```bash
-haevn list -l 5
-```
+**When it does not connect.** A wrong key, a bridge that is off, or a closed Chrome all look the same from the terminal: the extension does not connect. Check the three in that order. `haevn backup` and `haevn restore` end with exit code 75 ("ask again later") when no extension connected within `--wait`, and 1 for a wrong key.
 
 ## Commands at a glance
 
-- `haevn list` — browse chats (`msgs` and `br` columns included).
+Run `haevn --help`, or `haevn <command> --help`, for every flag.
+
+- `haevn list` — browse chats (`msgs` and `br` columns: messages and branches). `-p` platform, `-l` limit, `--offset` page, `--sort`, `--after`, `-m` metadata columns.
 - `haevn search "<query>"` — message-level search with context snippets.
 - `haevn branches <chatId>` — inspect tree/forks with short message refs.
 - `haevn get <chatId> -m <messageRef>` — fetch one branch by short ref.
 - `haevn info <chatId>` — view or edit metadata for a single chat.
 - `haevn export <chatId> -o file --format <haevn_json|haevn_markdown|pi_session_jsonl>` — export one chat.
-- `haevn import --format <claude_code|codex|pi|openrouter> <file...>` — import local JSONL session files or an OpenRouter chatroom export.
+- `haevn import --format <claude_code|codex|pi|openrouter|haevn_json|markdown|image|video> <file...>` — import local files (see [Import](/user-guide/import/)).
 - `haevn import --format fragment [--dry-run] [--assign-ids] <file-or-folder...>` — import recovered chats from Markdown files (see [Fragments](/user-guide/fragments/)).
+- `haevn backup <dir>` and `haevn restore <dir>` — copy the whole archive to a folder and put it back ([Backup and Restore](/user-guide/backup-restore/)).
 - `haevn health` — check that each web provider you are signed in to still syncs (read-only).
 - `haevn logs` — read the extension's recent log entries (`--level`, `--context`, `--match`).
+- `haevn daemon` — start the bridge to the extension (above).
 
 ## Short message refs
 
-CLI output shows short refs like `80a6c24e0af9`.
+A chat is a tree: when you regenerate a reply or edit a message, the chat forks into branches. CLI output names each message with a short ref like `80a6c24e0af9` (12 characters), and the `br` column of `haevn list` counts a chat's branches.
 
-- Pass them directly to `haevn get -m`.
+- Pass a ref directly to `haevn get -m`, and it fetches the branch that holds that message.
 - Use `haevn branches --show-ids` if you also need raw IDs.
+- A chat's ID is the first column of `haevn list`. In the extension it is in the viewer's address (`viewer.html?chatId=<id>`).
+
+## Flags
+
+The short flags mean different things in different commands, so check `--help`. The ones used in this guide:
+
+| Command | Flags |
+| --- | --- |
+| `list` | `-p` platform, `-l` limit (default 20), `--offset` skip chats to read the next page, `--sort` (`lastSynced`, `title`, `messageCount`), `--after` date, `-f` format (`text`, `json`), `-m` metadata to include (`description`, `synopsis`, `categories`, `keywords`, `all`) |
+| `search` | `-p` platform, `--category`, `-l` limit of chats, `-c` characters of context around a match, `--after` and `--before` dates, `--no-metadata`, `-f` format |
+| `get` | `-m` message ref (fetch its branch), `--all-branches`, `--head N` and `-t` / `--tail N` first or last messages, `-o` output file, `-f` format (`markdown`, `json`), `--include-media`, `--include-thinking`, `--skip-system` |
+| `branches` | `--show-ids`, `-f` format (`tree`, `json`) |
+| `export` | `-o` output file (required), `-f` format, `--all-branches` (Markdown only; a file for reading, not for import) |
+| `import` | `--format`, `--no-overwrite`, `--skip-index`, `--prompt` (image and video), `--dry-run` and `--assign-ids` (fragments only) |
+| `info` | `--title`, `-d` description, `-s` synopsis, `-k` keywords, `--categories`, `-g` generate, `-f` format |
+
+`haevn get` includes timestamps and model names by default; the flag that turns them off is `--no-include-metadata`. When `hasMore` is true in the JSON of `list` or `search`, more chats follow: the next `list` page starts at `--offset` plus `--limit`.
 
 ## Common workflows
 
@@ -194,7 +240,7 @@ Sample output:
 
 ## Exporting from CLI
 
-CLI exports route through the extension's exporter pipeline (same source of truth as UI exporters).
+`haevn export` writes one chat to one file, with the same exporters the archive uses.
 
 ```bash
 # Canonical JSON (default)
@@ -207,11 +253,9 @@ haevn export <chatId> -o chat.md --format haevn_markdown
 haevn export <chatId> -o chat.jsonl --format pi_session_jsonl
 ```
 
-Current CLI export constraints:
-- single chat per command
-- no media payload transfer (`includeMedia=false` on daemon bridge)
+`haevn export` takes one chat and writes no media files. To export many chats, or chats with their media, use **Export Selected** or **Export All** in the archive, which write a ZIP ([Export](/user-guide/export/)); to copy the whole archive, use [`haevn backup`](/user-guide/backup-restore/). To save one chat with its media from the terminal, use `haevn get --include-media -o file.md`.
 
-This keeps daemon requests small and avoids long-running payload transfers from the extension.
+A Markdown export holds the chat's current branch. Add `--all-branches` to write the other branches after it, as `## Branch N` sections; that file is for reading and cannot be imported again.
 
 ## JSON mode for automation
 
@@ -226,9 +270,9 @@ Useful fields:
 - `branches`: `tree`, `branches[].leafMessageRef`, `branches[].path`
 - `get`: branch content suitable for markdown or structured JSON workflows
 
-## Import from local session files
+## Import from files
 
-You can import local coding-session artifacts directly from the terminal:
+`haevn import` reads files on your disk and adds them to the archive. A command takes one or more files:
 
 ```bash
 # Claude Code session JSONL
@@ -242,11 +286,20 @@ haevn import --format pi ~/.pi/sessions/2026-03-23T14-48-43-844Z_...jsonl
 
 # OpenRouter chatroom export (one file, one chat per chatroom)
 haevn import --format openrouter ./open-router-chats.json
+
+# A chat written by `haevn export --format haevn_json`, and a HAEVN Markdown file
+haevn import --format haevn_json ./chat.json
+haevn import --format markdown ./chat.md
+
+# A picture or a video becomes a one-message chat (add --prompt to attach text)
+haevn import --format image --prompt "A harbour at dusk" ./harbour.png
 ```
+
+`image` takes `.jpg`, `.jpeg`, `.png`, `.gif` and `.webp`; `video` takes `.mp4`, `.webm`, `.mov` and `.mkv`. ChatGPT, Claude and Open WebUI backup ZIPs and HAEVN archive ZIPs are imported from the archive's Import dialog, not from the terminal.
 
 Flags:
 - `--no-overwrite` — skip chats that already exist (default is overwrite).
-- `--skip-index` — skip index rebuild after import (default is rebuild at end).
+- `--skip-index` — save without indexing for search; the chats are not searchable until the next index rebuild (default is to index them).
 
 ## Check that your providers still work
 
