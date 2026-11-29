@@ -1,5 +1,16 @@
 name: Publish CLI
 
+# Publishes @haevn/cli to npm. Run it by pushing a tag `cli-vX.Y.Z` whose X.Y.Z is the
+# version in cli/package.json, or by hand (Actions > Publish CLI > Run workflow) with
+# the same version. A hand run with `dry_run` ticked does everything but the upload.
+#
+# How it signs in to npm (HVN-24):
+#   1. npm trusted publishing (OIDC): the package's settings on npmjs.com name this file
+#      and the `prod` environment, and npm needs no secret. Needs npm 11.5.1 or later.
+#   2. otherwise the NPM_TOKEN secret of the `prod` environment.
+# The job runs in the `prod` environment because that is where NPM_TOKEN lives and what
+# the trusted publisher names; a tag run needs a deployment tag rule `cli-v*` on it.
+
 on:
   push:
     tags:
@@ -7,9 +18,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "CLI version to publish (e.g., 0.1.1)"
+        description: "CLI version to publish (e.g., 1.3.0); must equal cli/package.json"
         required: true
         type: string
+      dry_run:
+        description: "Build, pack and smoke-test, but do not publish"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,6 +38,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: prod
     defaults:
       run:
         working-directory: cli
@@ -36,6 +53,10 @@ jobs:
           node-version: '22'
           registry-url: "https://registry.npmjs.org"
 
+      # Node 22 ships npm 10; trusted publishing needs 11.5.1 or later.
+      - name: Update npm
+        run: npm install --global npm@11
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
 
@@ -45,9 +66,12 @@ jobs:
       - name: Resolve target version
         id: version
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ github.event.inputs.version }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="$INPUT_VERSION"
           else
             VERSION="${GITHUB_REF#refs/tags/cli-v}"
           fi
@@ -57,9 +81,10 @@ jobs:
 
       - name: Validate package version
         shell: bash
+        env:
+          TAG_VERSION: ${{ steps.version.outputs.version }}
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
-          TAG_VERSION="${{ steps.version.outputs.version }}"
 
           if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
             echo "Version mismatch: cli/package.json=$PKG_VERSION, requested=$TAG_VERSION"
@@ -69,8 +94,9 @@ jobs:
 
       - name: Ensure version is not already published
         shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
           if npm view "@haevn/cli@$VERSION" version >/dev/null 2>&1; then
             echo "@haevn/cli@$VERSION is already published."
             exit 1
@@ -81,7 +107,34 @@ jobs:
           pnpm run build
           pnpm run typecheck
 
+      # What a user gets: pack the tarball, install it into an empty prefix, run it.
+      - name: Smoke-test the package
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          PACK_DIR="$RUNNER_TEMP/pack"
+          PREFIX="$RUNNER_TEMP/prefix"
+          mkdir -p "$PACK_DIR" "$PREFIX"
+          npm pack --pack-destination "$PACK_DIR"
+          npm install --global --prefix "$PREFIX" "$PACK_DIR"/haevn-cli-"$VERSION".tgz
+          ACTUAL=$("$PREFIX/bin/haevn" --version)
+          echo "haevn --version: $ACTUAL"
+          if [ "$ACTUAL" != "$VERSION" ]; then
+            echo "The installed CLI says $ACTUAL, expected $VERSION."
+            exit 1
+          fi
+
       - name: Publish to npm
+        if: ${{ github.event.inputs.dry_run != 'true' }}
         run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Dry run (nothing is published)
+        if: ${{ github.event.inputs.dry_run == 'true' }}
+        run: npm publish --dry-run --access public
+        # The log prints this as *** when the prod environment's secret reached the job.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
