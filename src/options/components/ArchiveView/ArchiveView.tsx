@@ -492,7 +492,7 @@ export const ArchiveView = ({
                       <TableHead className="w-56 flex-shrink-0 whitespace-nowrap h-8 py-1 px-2">
                         Last Modified
                       </TableHead>
-                      <TableHead className="w-56 flex-shrink-0 h-8 py-1 px-2">Actions</TableHead>
+                      <TableHead className="w-72 flex-shrink-0 h-8 py-1 px-2">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                 </Table>
