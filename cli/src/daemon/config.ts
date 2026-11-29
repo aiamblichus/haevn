@@ -72,8 +72,7 @@ export function resolveConfig(overrides: Partial<DaemonConfig>): DaemonConfig {
       "No API key configured.\n\n" +
         "Copy the API key from the HAEVN extension Settings page and run:\n" +
         "  haevn daemon --api-key <key>\n\n" +
-        "To save it permanently:\n" +
-        `  echo '{"apiKey":"<key>"}' > ${CONFIG_PATH}`,
+        `It saves the key in ${CONFIG_PATH}, readable only by you, so later runs need no flag.`,
     );
   }
 
