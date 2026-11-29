@@ -64,7 +64,8 @@ export default defineCommand({
     },
     "include-metadata": {
       type: "boolean",
-      description: "Include timestamps and model info",
+      description:
+        "Include timestamps and model info (on by default; --no-include-metadata leaves them out)",
       default: true,
     },
     "include-media": {
