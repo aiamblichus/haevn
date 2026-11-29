@@ -25,6 +25,7 @@
 - **Claude Code**: a prompt you typed while the model was working (Claude Code records it as a queued command) is not imported (HVN-192).
 - The archive page is hard to read below about 1,100 px wide: the sidebar does not collapse (HVN-194).
 - On a site HAEVN does not support, the popup stays on "Analyzing page" instead of saying the site is unsupported (HVN-195).
+- Checked before this release: syncing from Claude, ChatGPT and Gemini by hand, the other web providers with `haevn health`, and Claude Code, Codex and Pi imports. Not checked: the OpenRouter, ChatGPT and Claude export imports (no fresh export was on hand).
 - Log lines written inside the extension's background workers (for example during a bulk sync's transform) reach the browser console only, not `haevn logs` or the Logs page (HVN-186).
 
 ### Added
