@@ -33,8 +33,15 @@ export async function handleWorkerMessage(message: BulkSyncWorkerResponse): Prom
       }
 
       if (message.success) {
-        // Chat successfully processed
-        log.info(`[BulkSync] Worker processed chat ${message.chatId} successfully`);
+        // Chat successfully processed, or skipped on purpose: a Claude chat with no text is saved as
+        // nothing (HVN-148), and the worker's own log line never leaves the worker (HVN-162)
+        if (Array.isArray(message.savedIds) && message.savedIds.length === 0) {
+          log.warn(
+            `[BulkSync] Worker saved nothing for chat ${message.chatId} (a Claude chat with no text is skipped on purpose)`,
+          );
+        } else {
+          log.info(`[BulkSync] Worker processed chat ${message.chatId} successfully`);
+        }
       } else {
         // Chat failed
         log.warn(`[BulkSync] Worker failed to process chat ${message.chatId}:`, message.error);
