@@ -16,14 +16,7 @@ import type {
   ToolCallPart,
 } from "../../model/haevn_model";
 import type { ClaudeCodeContent, ClaudeCodeMessage, ClaudeCodeRawExtraction } from "./model";
-import {
-  isAssistantMessage,
-  isFileSnapshot,
-  isSummary,
-  isSystemMessage,
-  isSystemTelemetry,
-  isUserMessage,
-} from "./model";
+import { isAssistantMessage, isSystemMessage, isSystemTelemetry, isUserMessage } from "./model";
 
 /**
  * Transform a parsed Claude Code session to HAEVN.Chat format.
@@ -61,21 +54,19 @@ export function transformToHaevnChat(extraction: ClaudeCodeRawExtraction): Chat 
     }
   }
 
-  // Determine which messages will be kept (not filtered)
-  const keptUuids = new Set<string>();
-  for (const msg of extraction.messages) {
-    if (!isFileSnapshot(msg) && !isSummary(msg) && !isSystemTelemetry(msg)) {
-      const uuid = (msg as { uuid?: string }).uuid;
-      if (uuid) {
-        keptUuids.add(uuid);
-      }
-    }
-  }
-
-  // Filter out file snapshots, summaries, and system telemetry (ignore for v1)
+  // Keep what becomes a message: user, assistant and system-prompt records. Every other record
+  // (file snapshots, summaries, telemetry, and the harness's "attachment" records that sit in the
+  // parentUuid chain) is skipped, and a message's parent is the nearest record that is kept (HVN-189).
   const relevantMessages = extraction.messages.filter(
-    (msg) => !isFileSnapshot(msg) && !isSummary(msg) && !isSystemTelemetry(msg),
+    (msg) =>
+      !isSystemTelemetry(msg) &&
+      (isUserMessage(msg) || isAssistantMessage(msg) || isSystemMessage(msg)),
   );
+  const keptUuids = new Set<string>();
+  for (const msg of relevantMessages) {
+    const uuid = (msg as { uuid?: string }).uuid;
+    if (uuid) keptUuids.add(uuid);
+  }
 
   console.log(
     `[ClaudeCodeTransformer] After filtering: ${relevantMessages.length} relevant messages`,

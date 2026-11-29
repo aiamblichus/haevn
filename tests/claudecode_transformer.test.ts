@@ -54,6 +54,100 @@ function jsonl(): string {
     .join("\n");
 }
 
+// The shape current Claude Code writes (HVN-189): harness records of type "attachment" sit in the
+// parentUuid chain, before the first prompt and between a prompt and the answer. They are not
+// messages, so a message's parent must be the nearest record that is one.
+function threadWithAttachments(): string {
+  const attachment = (uuid: string, parentUuid: string | null, second: number) => ({
+    ...base,
+    type: "attachment",
+    uuid,
+    parentUuid,
+    timestamp: `2026-03-23T10:00:0${second}.000Z`,
+    attachment: { type: "hook_success", content: "synthetic" },
+  });
+  return [
+    attachment("att-1", null, 0),
+    attachment("att-2", "att-1", 0),
+    {
+      ...base,
+      type: "system",
+      uuid: "s0",
+      parentUuid: "att-2",
+      timestamp: "2026-03-23T10:00:00.500Z",
+      message: { role: "system", content: "Be brief" },
+    },
+    {
+      ...base,
+      type: "user",
+      uuid: "u1",
+      parentUuid: "s0",
+      timestamp: "2026-03-23T10:00:01.000Z",
+      message: { role: "user", content: "Read the readme" },
+    },
+    attachment("att-3", "u1", 1),
+    attachment("att-4", "att-3", 1),
+    {
+      ...base,
+      type: "assistant",
+      uuid: "a1",
+      parentUuid: "att-4",
+      timestamp: "2026-03-23T10:00:02.000Z",
+      message: {
+        role: "assistant",
+        model: "claude-sonnet-4-5",
+        stop_reason: "tool_use",
+        content: [{ type: "tool_use", id: "toolu_1", name: "Read", input: { path: "README.md" } }],
+      },
+    },
+    attachment("att-5", "a1", 3),
+    {
+      ...base,
+      type: "user",
+      uuid: "u2",
+      parentUuid: "att-5",
+      timestamp: "2026-03-23T10:00:04.000Z",
+      message: {
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "# Title" }],
+      },
+    },
+    {
+      ...base,
+      type: "assistant",
+      uuid: "a2",
+      parentUuid: "u2",
+      timestamp: "2026-03-23T10:00:05.000Z",
+      message: {
+        role: "assistant",
+        model: "claude-sonnet-4-5",
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: "Done" }],
+      },
+    },
+    {
+      ...base,
+      type: "system",
+      subtype: "turn_duration",
+      uuid: "sys-1",
+      parentUuid: "a2",
+      timestamp: "2026-03-23T10:00:06.000Z",
+    },
+    {
+      // Telemetry stays out even when it also carries a message field
+      ...base,
+      type: "system",
+      subtype: "turn_duration",
+      uuid: "sys-2",
+      parentUuid: "sys-1",
+      timestamp: "2026-03-23T10:00:07.000Z",
+      message: { role: "system", content: "took 1s" },
+    },
+  ]
+    .map((line) => JSON.stringify(line))
+    .join("\n");
+}
+
 describe("claudecode_transformer", () => {
   it("names a tool result after the tool_use block it answers", async () => {
     const chat = transformToHaevnChat(await parseClaudeCodeJsonl(jsonl()));
@@ -87,5 +181,26 @@ describe("claudecode_transformer", () => {
     expect(chat.deleted).toBe(0);
     expect(chat.syncStatus).toBe("new");
     expect(chat.checksum).toBe("");
+  });
+
+  it("links each message to the nearest record that is a message when attachments sit between them", async () => {
+    const chat = transformToHaevnChat(await parseClaudeCodeJsonl(threadWithAttachments()));
+    const messages = Object.values(chat.messages);
+
+    // Five messages: the attachments and the two telemetry records are not messages
+    expect(messages).toHaveLength(5);
+    expect(messages.filter((msg) => !msg.parentId)).toHaveLength(1);
+    for (const msg of messages) {
+      if (msg.parentId) expect(chat.messages[msg.parentId]).toBeDefined();
+    }
+
+    // From the last message back to the root, in order
+    const path: string[] = [];
+    for (let id: string | undefined = chat.currentId; id; id = chat.messages[id].parentId) {
+      const part = chat.messages[id].message[0].parts[0];
+      path.unshift(part.part_kind === "text" ? "answer" : part.part_kind);
+      expect(chat.messages[id].childrenIds.length).toBe(id === chat.currentId ? 0 : 1);
+    }
+    expect(path).toEqual(["system-prompt", "user-prompt", "tool-call", "tool-return", "answer"]);
   });
 });
