@@ -29,8 +29,15 @@ if [[ ! $REPLY =~ ^[Yy]$ ]]; then
     exit 1
 fi
 
+# The release notes are this version's CHANGELOG.md section; refuse to tag without one
+if ! ./scripts/release-notes.sh "v$NEW_VERSION" CHANGELOG.md > /dev/null; then
+    echo "Rename [Unreleased] in CHANGELOG.md to [v$NEW_VERSION] - $(date +%Y-%m-%d) first."
+    git checkout -- package.json src/manifest.json pnpm-lock.yaml 2>/dev/null || true
+    exit 1
+fi
+
 # Commit changes
-git add package.json pnpm-lock.yaml src/manifest.json
+git add package.json pnpm-lock.yaml src/manifest.json CHANGELOG.md
 git commit -m "$COMMIT_MSG"
 
 # Create tag
@@ -39,7 +46,7 @@ git tag -a v$NEW_VERSION -m "Release version $NEW_VERSION"
 echo ""
 echo "✅ Release v$NEW_VERSION prepared locally"
 echo ""
-read -p "Push to origin and trigger release? (y/n) " -n 1 -r
+read -p "Push to upstream and trigger release? (y/n) " -n 1 -r
 echo ""
 
 if [[ $REPLY =~ ^[Yy]$ ]]; then
