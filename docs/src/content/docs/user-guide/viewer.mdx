@@ -15,7 +15,7 @@ There are three ways to open a conversation in the viewer:
 
 - **From the Archive**: click **Open in Viewer** on any conversation row
 - **From Search results**: click **Open in Viewer** on any search result — the viewer will scroll to and highlight the matching message
-- **Direct link**: navigate to `viewer.html?chatId=<id>` within the extension
+- **Direct link**: open `chrome-extension://<extension-id>/viewer.html?chatId=<id>` (the extension ID is on its card in `chrome://extensions`; a chat's ID is the first column of `haevn list`)
 
 <Image src={viewerImg} alt="The HAEVN viewer showing an AI conversation with formatted messages, a data table in the assistant's response, and navigation controls at the top" />
 
@@ -50,7 +50,7 @@ The toolbar at the top of the viewer provides:
 | Action | Description |
 |---|---|
 | **Copy** | Copies the full conversation to clipboard as plain text |
-| **Export** | Downloads the conversation as JSON or Markdown |
+| **Export** | Opens the export dialog: HAEVN JSON, HAEVN Markdown, Pi session JSONL or a ZIP |
 | **Open** | Opens the original conversation on the source platform |
 
 <Aside type="tip">

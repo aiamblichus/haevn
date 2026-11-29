@@ -11,13 +11,27 @@ The **Archive** is your central view for all synced conversations. Open it by cl
 
 <Image src={archiveImg} alt="The HAEVN archive showing a paginated list of conversations with platform icons, titles, and per-row action buttons" />
 
+## The toolbar
+
+Above the table:
+
+- The **search box** ([Search](/user-guide/search/)).
+- **Import** opens the [Import](/user-guide/import/) dialog.
+- **Export Selected** and **Export All** ([Export](/user-guide/export/)). **Export Selected** and **Delete Selected** work on the rows you ticked and are greyed out until you tick one.
+- **Delete Selected** removes the ticked conversations.
+- **Refresh** reloads the list.
+- The **Provider** and **Category** filters, and the **Sort** menu with its direction button (below).
+
+The sidebar on the left switches between **Archive**, **Gallery**, **Starmap**, **Providers** (bulk sync, one card per platform), **Settings** and **Manifesto**.
+
 ## Browsing conversations
 
 The archive lists all your synced conversations in a table. Each row shows:
 
-- **Platform icon** — which AI service the conversation came from
-- **Title** — the conversation title as it appears on the platform
-- **Last Modified** — when the conversation was last updated
+- A **checkbox** to select the row
+- **Platform** — which AI service the conversation came from
+- **Title** — the conversation's metadata title if it has one, otherwise the title from the platform
+- **Last Modified** — when the conversation was last updated on the platform
 - **Actions** — per-conversation buttons (described below)
 
 Use the pagination controls at the bottom to navigate between pages. You can change the number of rows shown per page (10, 25, 50, or 100).
@@ -26,7 +40,7 @@ Use the pagination controls at the bottom to navigate between pages. You can cha
 
 When you're in Archive, press **`g`** to open a small **Go to chat** dialog.
 
-1. Enter a chat ID.
+1. Enter a chat ID. A chat's ID is the first column of `haevn list`, and the `chatId=` part of the address of its viewer tab (`viewer.html?chatId=<id>`).
 2. Press **Enter** (or click **Open**).
 3. HAEVN opens that chat in the Viewer in a **new tab** and moves focus there.
 
@@ -37,29 +51,33 @@ Click **Cancel** (or close the dialog) to abort.
 **Sort by:** Use the Sort dropdown to order conversations by:
 - **Sync Time** (default) — most recently synced first
 - **Title** — alphabetical
-- **Last Modified** — by the conversation's last activity
+- **Modified Time** — by the conversation's last activity on the platform
+
+The button beside the menu flips the direction.
 
 **Filter by platform:** Use the Provider dropdown to show only conversations from a specific platform (ChatGPT, Claude, Gemini, etc.).
 
-**Filter by category:** Use the Category dropdown to show only conversations assigned a specific metadata category (e.g. `Coding`, `Writing and Narrative`). This requires [AI metadata](/user-guide/metadata/) to be configured. The **Unset** option shows chats that haven't been indexed yet.
+**Filter by category:** Use the Category dropdown to show only conversations assigned a specific metadata category (e.g. `Coding`, `Writing and Narrative`). This requires [AI metadata](/user-guide/metadata/) to be configured. The **Not indexed** option shows chats that haven't been indexed yet.
 
 ## Per-conversation actions
 
 **Hover preview:** Hover over any conversation row to see a popover with the first few messages — a quick way to jog your memory without opening the full viewer.
 
-Each row has four action buttons:
+Each row has up to six action buttons:
 
 | Button | What it does |
 |---|---|
 | **Sync Now** | Re-syncs the conversation to pick up new messages |
 | **Open at Provider** | Opens the original conversation on the source platform |
 | **Open in Viewer** | Opens the conversation in HAEVN's [built-in viewer](/user-guide/viewer/) |
-| **Export** | Downloads this conversation as a JSON or Markdown file |
+| **Export** | Opens the export dialog for this conversation: HAEVN JSON, HAEVN Markdown or Pi session JSONL |
 | **Edit Metadata** | View or edit the AI-generated metadata (title, description, categories, keywords) |
 | **Delete** | Removes the conversation from your archive |
 
+Conversations that were imported from a file (Claude Code, Codex, Pi, OpenRouter, fragments) have no platform to sync from, so their rows have no **Sync Now** and no **Open at Provider**.
+
 <Aside>
-  Deleted conversations are soft-deleted and removed from view immediately, but the actual cleanup happens in the background. You have a short window to reconsider — just re-sync the conversation if you change your mind.
+  A deleted conversation leaves the list at once, and "Deleted N chats — Undo" appears in the corner of the page for five minutes. Click **Undo** to bring them back. After five minutes the conversations and their media are removed for good, and **Undo** is gone. Re-syncing is not an undo: it works for a web chat only, and an imported chat or fragment cannot be fetched again.
 </Aside>
 
 ## Bulk actions
@@ -70,9 +88,11 @@ You can act on multiple conversations at once:
 
 2. Once one or more are selected, the **Export Selected** and **Delete Selected** buttons activate in the toolbar.
 
-3. Click **Export Selected** to download the selected conversations as a ZIP file (choose JSON or Markdown format in the dialog).
+3. Click **Export Selected**. One conversation can be exported as HAEVN JSON, HAEVN Markdown or Pi JSONL; two or more are always written as one HAEVN ZIP (the dialog offers only the ZIP then). See [Export](/user-guide/export/).
 
-4. Click **Delete Selected** to remove all selected conversations from the archive.
+4. Click **Delete Selected** to remove all selected conversations from the archive. HAEVN asks you to confirm first, and the Undo above applies.
+
+**Export All** exports every conversation the list is showing under the current filters, or the conversations that match the current search, up to 10,000 at a time. The dialog says when it is exporting a search and not the whole archive.
 
 ## Refreshing the view
 

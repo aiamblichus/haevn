@@ -23,12 +23,10 @@ Single chat sync is the fastest way to save a conversation you're currently view
 4. Click **SYNC**. HAEVN captures the full conversation and saves it locally.
 </Steps>
 
-The sync typically completes in under two seconds. Once done, the status changes to **SYNCED** and the conversation appears in your archive.
+A sync of one chat on an API platform typically takes a few seconds; a chat with many images takes longer. Once done, the status changes to **SYNCED** and the conversation appears in your archive. Sign in to the platform first: HAEVN reads the chat with your own browser session.
 
 <Aside type="tip">
-  You can re-sync a conversation at any time to pick up new messages. By
-  default, re-syncing updates the existing archive entry. To create a fresh
-  copy, enable the **Overwrite** option in the popup before syncing.
+  You can re-sync a conversation at any time to pick up new messages: **SYNC** always updates the chat's existing archive entry. The **OVERWRITE EXISTING** checkbox in the popup does not change that. It applies only to **SYNC ALL**: unticked (the default), a bulk sync skips chats that are already in your archive; ticked, it fetches them all again and replaces them. Tick it to repair chats synced by an older version. A **SYNC ALL** started from the **Providers** view always skips chats you already have.
 </Aside>
 
 ## Bulk sync
@@ -43,8 +41,8 @@ Narration: "HAEVN syncs your entire ChatGPT history in the background. You can k
 
 <Tabs>
   <TabItem label="From the popup">
-    Click the **HAEVN icon** on any supported platform. Click the **Sync All**
-    button (below the main Sync button). HAEVN will open the Providers view and
+    Click the **HAEVN icon** on any supported platform. Click the **SYNC ALL**
+    button (beside the main SYNC button). HAEVN will open the Providers view and
     begin syncing in the background.
   </TabItem>
   <TabItem label="From Providers">
@@ -67,16 +65,17 @@ The Providers view shows real-time progress for any active sync:
 - The counter shows `Syncing X/Y...` (current / total)
 - The **Downloaded** count updates as conversations are saved
 
-For API-based providers (ChatGPT, Claude, Open WebUI) you can navigate away freely — the sync runs in the background. For navigation-based providers (AI Studio, Gemini) keep the extraction tab visible until the sync completes.
+For API-based providers (ChatGPT, Claude, Poe, DeepSeek, Qwen, Grok, Open WebUI) you can navigate away freely — the sync runs in the background. For navigation-based providers (AI Studio, Gemini) keep the extraction tab visible until the sync completes.
 
-### Pausing and cancelling
+### Stopping and resuming
 
-Click **CANCEL SYNC** on the platform card to stop a bulk sync. If you close the browser while a sync is running, HAEVN will automatically resume it the next time you open Chrome.
+There is no pause button. Click **CANCEL SYNC** on the platform card (or **STOP SYNC** in the popup) to stop a bulk sync. A sync that is interrupted, because you closed the browser or the extension restarted, is picked up where it stopped: HAEVN resumes it the next time you open Chrome, and starting **SYNC ALL** again on that platform offers to resume the unfinished sync or to start fresh.
 
 <Aside>
   Bulk sync is rate-limited to avoid overloading the platform's servers. Syncing
-  100 conversations typically takes 1–3 minutes. Large archives (1000+
-  conversations) can take longer — leave it running in the background.
+  100 conversations on an API platform typically takes 1–3 minutes. Large
+  archives (1000+ conversations) can take longer — leave it running in the
+  background.
 </Aside>
 
 ## What gets synced
@@ -105,10 +104,10 @@ Different platforms use different sync methods, which affects speed and behavior
 
 | Method         | Platforms                   | Speed  | Notes                                  |
 | -------------- | --------------------------- | ------ | -------------------------------------- |
-| **API**        | ChatGPT, Claude, Open WebUI | Fast   | Runs silently in the background        |
-| **Navigation** | Poe, Gemini, AI Studio      | Slower | HAEVN navigates through your chat list |
+| **API**        | ChatGPT, Claude, Poe, DeepSeek, Qwen, Grok, Open WebUI | Fast   | Runs silently in the background. Uses the platform's own internal API with your sign-in |
+| **Navigation** | Gemini, AI Studio                                      | Slower | Opens each chat in a tab and reads the page |
 
-API-based sync is preferred where available. Navigation-based sync opens a dedicated extraction tab to extract content directly from the page.
+API-based sync is preferred where available. Navigation-based sync opens a dedicated extraction tab to extract content directly from the page. (Poe is API-based: HAEVN calls Poe's own GraphQL API with the sign-in details it picks up from a Poe tab you have open.)
 
 <Aside type="caution">
   **AI Studio and Gemini require the extraction tab to stay visible.** Both

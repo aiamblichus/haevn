@@ -5,9 +5,11 @@ description: The HAEVN.Chat format and export file structures.
 
 import { Aside } from '@astrojs/starlight/components';
 
-HAEVN uses a canonical internal format called **HAEVN.Chat** to represent conversations from all platforms. This is the format used in JSON exports.
+HAEVN uses a canonical internal format called **HAEVN.Chat** to represent conversations from all platforms. This is the format used in JSON exports and in the chat records of a HAEVN ZIP.
 
 ## HAEVN.Chat structure
+
+A chat is a tree of messages. Each message holds one or more model messages (`request` and `response`), and each of those holds typed parts. Timestamps on the chat and its messages are Unix milliseconds; the timestamps inside a message's parts are ISO 8601 strings. Types are in `src/model/haevn_model.ts`.
 
 ```json
 {
@@ -15,24 +17,41 @@ HAEVN uses a canonical internal format called **HAEVN.Chat** to represent conver
   "source": "chatgpt",
   "sourceId": "original-platform-id",
   "title": "Conversation title",
-  "createdAt": "2024-01-15T14:23:00.000Z",
-  "modifiedAt": "2024-01-15T15:47:00.000Z",
+  "models": ["gpt-4o"],
+  "system": "optional system prompt",
+  "params": {},
+  "tags": [],
+  "timestamp": 1705328580000,
+  "lastSyncedTimestamp": 1705332420000,
+  "providerLastModifiedTimestamp": 1705330020000,
+  "syncStatus": "synced",
+  "currentId": "message-id-2",
   "messages": {
     "message-id-1": {
       "id": "message-id-1",
+      "chatId": "uuid-v4",
       "parentId": null,
-      "timestamp": "2024-01-15T14:23:00.000Z",
-      "request": {
-        "kind": "request",
-        "parts": [
-          { "type": "text", "text": "Hello, can you help me with..." }
-        ]
-      },
-      "responses": [
+      "childrenIds": ["message-id-2"],
+      "model": "gpt-4o",
+      "done": true,
+      "timestamp": 1705328580000,
+      "message": [
+        {
+          "kind": "request",
+          "parts": [
+            {
+              "part_kind": "user-prompt",
+              "content": "Hello, can you help me with...",
+              "timestamp": "2024-01-15T14:23:00.000Z"
+            }
+          ]
+        },
         {
           "kind": "response",
+          "model_name": "gpt-4o",
+          "timestamp": "2024-01-15T14:23:05.000Z",
           "parts": [
-            { "type": "text", "text": "Of course! I'd be happy to help..." }
+            { "part_kind": "text", "content": "Of course! I'd be happy to help..." }
           ]
         }
       ]
@@ -41,21 +60,21 @@ HAEVN uses a canonical internal format called **HAEVN.Chat** to represent conver
 }
 ```
 
-## Content part types
+`currentId` is the message the chat currently ends on; following `parentId` from it to the root gives the branch the platform shows. A message with several `childrenIds` is a fork: a regenerated reply or an edited message.
 
-Each message part has a `type` field:
+## Part types
 
-| Type | Description |
+A request holds `user-prompt`, `system-prompt`, `tool-return` and `retry-prompt` parts. A response holds these:
+
+| `part_kind` | Description |
 |---|---|
-| `text` | Plain or Markdown text content |
-| `code` | Code block with optional `language` field |
-| `image` | Image — either `url` (external) or `data` (base64) |
-| `document` | File attachment with `name`, `mimeType`, and optionally `data` |
-| `audio` | Audio file or URL |
-| `video` | Video file or URL |
-| `thinking` | Model thinking/reasoning block |
-| `tool_call` | Tool invocation with `name` and `input` |
-| `tool_result` | Tool output with `name` and `output` |
+| `text` | Plain or Markdown text (`content`) |
+| `thinking` | Model thinking or reasoning (`content`, and a `signature` when the platform gave one) |
+| `tool-call` | Tool invocation (`tool_name`, `args`, `tool_call_id`); its result is a `tool-return` part in the next request |
+| `code-execution` | Code the model ran (`code`, `language`, and a `result` with `output`, `error` and `files`) |
+| `image-response`, `video-response`, `audio-response`, `document-response` | Generated media: `content` is a link (`url`) or a binary (`data` as base64, `media_type`) |
+
+A user prompt's `content` is a string, or a list of strings and media (image, audio, document and video links, or binary content).
 
 ## ZIP export structure
 
@@ -63,18 +82,19 @@ When exporting multiple conversations, HAEVN creates a ZIP with this layout:
 
 ```
 export.zip
+├── manifest.json
 ├── chats/
-│   ├── {chat-id}.json   (or .md for Markdown export)
+│   ├── {chat-id}.json
 │   └── ...
-└── attachments/
+└── media/
     ├── {chat-id}/
-    │   ├── image-filename.png
-    │   └── document-filename.pdf
+    │   ├── image_001.png
+    │   └── ...
     └── ...
 ```
 
 <Aside>
-  The `attachments/` directory is only present in JSON exports. Markdown exports include attachment references as inline links but do not embed binary files.
+  The ZIP always holds JSON chat records, never Markdown. `manifest.json` lists every chat and every media file with its path. A media file is named by its kind and a running number (`image_001.png`); the manifest says which message and part each one belongs to.
 </Aside>
 
 ## HAEVN Markdown import format

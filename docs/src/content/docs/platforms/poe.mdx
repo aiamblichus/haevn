@@ -5,9 +5,9 @@ description: Syncing Poe conversations with HAEVN.
 
 import { Aside, Badge } from '@astrojs/starlight/components';
 
-<Badge text="Navigation sync" variant="caution" /> <Badge text="Slower" variant="note" />
+<Badge text="API sync" variant="tip" /> <Badge text="Fast" variant="note" />
 
-Poe hosts conversations with many different AI models (Claude, GPT-4, Llama, Gemini, and hundreds of community-created bots). HAEVN syncs all of them using navigation-based extraction.
+Poe hosts conversations with many different AI models (Claude, GPT-4, Llama, Gemini, and hundreds of community-created bots). HAEVN syncs all of them through Poe's own GraphQL API, with your signed-in browser session.
 
 ## Supported URLs
 
@@ -26,10 +26,10 @@ Poe hosts conversations with many different AI models (Claude, GPT-4, Llama, Gem
 
 ## Bulk sync behavior
 
-Bulk sync navigates through `poe.com/chats` to find all your conversations, then visits each one to extract the content. The Poe tab must remain open during the sync.
+Bulk sync lists your conversations from Poe's API and fetches them one by one, slowly, to stay within Poe's rate limits. HAEVN uses the sign-in details Poe's own page sends with its requests, so keep a signed-in Poe tab open. Those details are good for an hour: if a sync says there are no valid tokens, reload the Poe tab and start again.
 
 <Aside type="caution">
-  Poe has a large number of conversations for active users. If you've used Poe extensively, the initial bulk sync may take a significant amount of time. You can pause and resume at any time.
+  Poe has a large number of conversations for active users. If you've used Poe extensively, the initial bulk sync may take a significant amount of time. You can stop it at any time; an interrupted sync can be resumed (see [Syncing Chats](/user-guide/syncing-chats/#stopping-and-resuming)).
 </Aside>
 
 ## Known limitations
