@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Highlights
+
+- **Back up and restore, unattended**: `haevn backup` writes the whole archive (chats, media, metadata) into a directory, and `haevn restore` brings it back, on the same machine or a new one. See the Backup and Restore page.
+- **Search on SQLite**: search runs on SQLite FTS5 in a file on disk instead of an in-memory index, uses a few MB instead of gigabytes on a large archive, and finds chats by model and tag (`model:sonnet`, `tag:"creative writing"`).
+- **Fragments**: import recovered AI chats from Markdown files, with their rough dates kept as written.
+- **Starmap**: a 3D map of your chats, laid out from embeddings of their AI metadata.
+- **The CLI on npm**: `npm install --global @haevn/cli` installs the CLI of this release (npm had only 0.1.0).
+- **Logs without chat content**, and `haevn logs` to read them from the terminal.
+
+### Before you upgrade
+
+- The upgrade cannot be undone: the database moves to a new version, the search index is rebuilt once in the new format, and logs written by earlier versions are cleared once. Export your archive first if you want a way back (Export All, or `haevn backup` after the upgrade).
+- HAEVN's Google image permission changes: `*.googleusercontent.com` is narrowed to `lh3.googleusercontent.com`, and `lh3.google.com` is added (Google's image links pass through it). Chrome may ask you to accept the new permission before the extension runs again. The extension's policy also allows WebAssembly (`'wasm-unsafe-eval'`), which SQLite needs.
+- Use the CLI of the same release as the extension: `haevn backup` and `haevn restore` check that both speak the same backup protocol.
+
+### Known issues
+
+- **Codex** imports drop some tool calls (`custom_tool_call`) and agent messages without saying so (HVN-190).
+- Log lines written inside the extension's background workers (for example during a bulk sync's transform) reach the browser console only, not `haevn logs` or the Logs page (HVN-186).
+
 ### Added
 
 - `haevn health` (and `haevnDebug.providerHealth()` in the archive console) checks each web provider you are signed in to: it fetches two recent chats, transforms them without saving, and tests them against one definition of a working chat. Your archive is never changed. The table holds no chat text, titles or ids, and the command exits 1 when Claude, ChatGPT or Gemini fails.
@@ -14,6 +34,13 @@
 - **OpenRouter** (import only): import an OpenRouter chatroom export (`.json`, one chat per chatroom) from the archive's import dialog or with `haevn import --format openrouter`. Replies keep their model, cost and tokens, readable reasoning shows as thinking, and importing the same export again replaces the chats instead of duplicating them.
 - **CLI**: `haevn list --include-metadata` (`-m`) shows each chat's description, synopsis, categories or keywords; `haevn search` shows metadata (`--no-metadata` to hide it); formatted output includes the system prompt.
 
+- **Backup and restore**: `haevn backup <dir>` writes the whole archive into a directory, unattended (it starts the CLI daemon when none is running), and keeps your previous backup until the new one is complete; `haevn restore <dir>` restores it. A backup that overlaps a restore exits 75 (try later) and leaves the previous backup as it was.
+- **Fragments**: `haevn import --format fragment <file or folder>` (with `--dry-run` and `--assign-ids`) and the archive's Import dialog (drop `.md` files or a folder, check the plan, confirm) import recovered chats from Markdown. Fragments can declare `speakers.break` and `speakers.lead`; a chat with a rough date shows it as given ("c. Mar 2024", "undated") in the archive, exports and `haevn get`, and a re-imported HAEVN Markdown export keeps it.
+- **Search**: `model:` and `tag:` operators for every provider (`model:sonnet`, `tag:"creative writing"`, `-tag:work`); ChatGPT and Grok chats are found by the model each reply used, and Claude chats, after a re-sync, by the model the conversation uses. A word starting with `model:` or `tag:` is an operator; quote it to search it as text.
+- `haevn logs` prints the extension's log in the terminal (`-n`, `--level`, `--context`, `--match`, `--format json`); a level means that level and above, in the Logs page too.
+- `haevn get <id> --include-media -o chat.md` saves the chat's images, video, audio and files into `chat-media/` beside it (with `-f json`, as base64); `haevn get <id> --all-branches` writes every branch in one file.
+- A bulk sync logs a warning naming each chat it saved nothing for (a Claude chat with no text is skipped on purpose), so `haevn logs --level warn --match "saved nothing"` lists the skips.
+
 ### Changed
 
 - **Search engine** (rebuilds the index once): search runs on SQLite FTS5 in a file the extension keeps on disk (OPFS) instead of Lunr in memory. On a large archive the search worker uses a few MB instead of more than a gigabyte, starts at once, and keeps answering during a rebuild. Phrases are exact, accents are folded (`cafe` finds `café`), a chat whose title matches is found even when no message does, and `word^N` is accepted and ignored. A query is limited to 100 words and phrases. The extension's policy now allows WebAssembly (`'wasm-unsafe-eval'`), which SQLite needs.
@@ -24,6 +51,13 @@
 - The docs, README and settings say exactly what leaves your machine: the AI platforms you sync from, and an AI metadata or embeddings endpoint only if you turn it on and set one.
 - Imports report chats that failed as errors instead of counting them as skipped.
 - A search during an index rebuild says the index is rebuilding instead of showing no results; the CLI's `haevn search` fails with `INDEX_REBUILDING` and asks you to retry.
+
+- **Logs**: HAEVN's logs no longer record your chat text, titles, search queries, file names, system prompts or AI-metadata prompts, only their shapes and sizes.
+- **Gemini**: bulk sync is several times faster, and Gemini chats keep Gemini's own title (at most 100 characters) instead of the start of the first prompt.
+- The docs and the export dialog call the HAEVN ZIP an export, not a backup.
+- `haevn get` and `haevn branches` show the text of messages sent with attachments and mark media as `[image]` and so on; `haevn branches` shows tool calls as `[tool]` rows; `haevn search` gives no message ref to a hit on a chat's title or system prompt (fetch those with `haevn get CHAT`).
+- The CLI's `~/.haevn/config.json`, which holds the API key, is readable only by you (0600, in a 0700 directory), and existing files are tightened the next time the daemon starts.
+- The user guide was checked against every change since v1.2.1: install from the release ZIP, connecting the CLI, a Starmap page, and a privacy page that lists every permission.
 
 ### Fixed
 
@@ -39,7 +73,7 @@
 - **Claude**: newer chats hide their thinking and send short summaries; HAEVN stored an empty thinking block and dropped the summaries. It now keeps the summaries. Re-sync (forced) chats synced since about October 2026 to recover them.
 - **Open WebUI** (0.12): reasoning kept in the new structured form was dropped, and a failed generation lost its error; both are kept.
 - **Qwen**: sync failed for signed-in users (Qwen now wants its session token on each request), and `haevn health` called it "not signed in".
-- **Gemini**: the chat list was empty, so bulk sync found nothing; it reads the sidebar's new ids, and a sidebar it cannot read is now an error rather than an empty list.
+- **Gemini**: bulk sync lists all your chats again. Gemini removed the sidebar list; HAEVN reads the list the way Gemini's own page does, a hundred chats per request, without opening or scrolling anything.
 - **AI Studio**: the library list failed (it read the page before the table rendered, with selectors that no longer match).
 - A failed sync now shows its error in the popup and in the archive's header; both used to drop it, so a failed re-sync looked like success. Import-only chats no longer offer Open at Provider, and the Claude Code import dialog no longer lists the Claude backup format.
 - The Providers view's Import opens on that provider's format; import-only chats no longer offer Sync Now; Grok appears in the Providers view; the Gallery filter lists every provider; Claude Code chats get their own icon and are no longer counted as Claude.
@@ -81,6 +115,16 @@
 - The CLI daemon no longer fails your request when an unrelated connection closes.
 - Claude Code tool results export with their tool name; Qwen token counts are saved under the right field; a chat in a HAEVN ZIP without an id gets one.
 - Poe keeps inline images when attachments are missing; attachment types are inferred better for thumbnails; multi-word search behaves as documented; the Grok logo shows on the dark UI.
+- **Grok**: bulk sync lists all your chats, not only the first 60.
+- **Gemini**: generated images and images you uploaded are saved into the archive at full size, in bulk syncs too, instead of links that stopped working; the hidden "You said" label no longer appears in your messages or titles; when a picture cannot be stored, the bulk sync's summary counts it. To repair chats synced before, sync them again with "Overwrite existing" on.
+- **ChatGPT**: chats keep the model's reasoning steps and the "Thought for N s" label, no longer store the empty replies ChatGPT writes between turns, and show browsing summaries as text. Re-sync a chat to update it.
+- Bulk sync no longer fetches each chat twice.
+- Chats missing from the archive under the "Modified Time" sort (some imports, DeepSeek) are listed again.
+- Search no longer misses a chat synced after its background worker restarted, and no longer says "rebuilding" when nothing is.
+- The deleted-chats cleanup waits while a restore, an import, a sync or an export runs, never removes the media of a chat one of them may have just written, and no longer removes a chat a restore or a sync brought back. A HAEVN ZIP import no longer overwrites the media of chats it skips, and an AI metadata run no longer overwrites metadata written meanwhile.
+- `haevn health` no longer fails a Claude chat that sync skips because it has no text (it warns), and gives Gemini and AI Studio 120 s by default.
+- `haevn branches` and `haevn get -m` work on chats with large inline images; a reply too large to send says so.
+- A Markdown import whose front matter names a provider in another case (`Gemini`) is stored under the provider's id. Dropping a file beside the Import dialog's drop zone no longer opens it in the tab, and dropping more files on the fragment dialog adds them.
 
 ## [v1.2.1] - 2026-03-27
 
