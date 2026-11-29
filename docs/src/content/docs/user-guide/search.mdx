@@ -62,7 +62,7 @@ The words must appear consecutively and in that exact order.
 - A query may hold at most 100 words and phrases; more is refused with a message.
 - Leaving out a phrase (`-"a phrase"`) is refused. Use `-word`.
 - `~` takes an edit distance of 1 or 2; a larger number counts as 2.
-- The results count **chats**, not messages, and say so when more chats matched than are listed ("More results match than are listed here. Add a word to narrow the search."; in the CLI, `hasMore` in the JSON output and a closing line in the text output). Narrow the query with another word.
+- The results count **chats**, not messages, and say so when more chats matched than are listed ("More results match than are listed here. Add a word to narrow the search."; in the CLI, a closing line in the text output, and `hasMore: true` in the JSON output). Narrow the query with another word.
 - Chats are searched to the end, however long they are.
 
 ### Models and tags

@@ -21,14 +21,14 @@ Use it when you want to:
    # or: pnpm add --global @haevn/cli
    ```
 
-2. Connect it to the extension (below).
-3. Run commands, for example `haevn list -l 5`.
+2. Connect it to the extension (next section): switch the bridge on in the extension, and start the daemon.
+3. With the daemon running and Chrome open, run commands in another terminal, for example `haevn list -l 5`. Until the daemon is running they fail, telling you to make sure it is. (`backup` and `restore` need no daemon of their own: see below.)
 
-Use a CLI and an extension from the same release. `haevn --version` prints the CLI's.
+Check the install with `node --version` (20.3 or later) and `haevn --version`. If `npm install --global` is refused for lack of permission, set npm's global prefix to a folder you own (`npm config set prefix ~/.npm-global`, and add its `bin` to your `PATH`) rather than using `sudo`. Use a CLI and an extension from the same release.
 
 ## Connect the CLI to the extension
 
-Three things have to be true: the extension's bridge is on, the daemon is running with the extension's API key, and Chrome is open.
+The CLI never touches your archive itself. The extension in your running Chrome does, and it reaches the CLI through two things you set up here. The **bridge** is a switch in the extension's Settings that lets it connect to a program on your own machine. The **API key** is a code the extension shows and the CLI must present, so that nothing else on your machine can use the bridge. Three things have to be true: the bridge is on, the daemon (the program the extension connects to) is running or can be started with the key, and Chrome is open.
 
 1. **Switch on the bridge.** Open the archive page (right-click the HAEVN icon, **Options**), choose **Settings** in the left sidebar, and find the **CLI Integration** card. Tick **Enable extension WebSocket bridge**. It is off by default.
 2. **Copy the API key.** The same card shows it in the **API key** field, with **Copy** and **Regenerate** buttons. Regenerating makes a new key and cuts the daemon's current connection, so you would start the daemon again with the new key. The card also shows the **Daemon port** (default 5517); change it only if another program uses that port.
@@ -38,8 +38,8 @@ Three things have to be true: the extension's bridge is on, the daemon is runnin
    haevn daemon --api-key <your-key>
    ```
 
-   It runs in the foreground and waits for the extension to connect. On start it saves the port and the key to `~/.haevn/config.json`, so you give the key once.
-4. **Run commands** in another terminal. Chrome must stay open with the extension loaded: the extension connects out to the daemon, and every command is answered by the extension. If Chrome was closed or the extension was asleep, a command waits and retries for up to about 30 seconds before it says the extension did not reconnect; opening the Options page wakes it.
+   It runs in the foreground until you press Ctrl+C: leave it in its own terminal window. It waits for the extension to connect, and on start it saves the port and the key to `~/.haevn/config.json`, so you give the key once.
+4. **Run commands** in another terminal. Chrome must stay open with the extension loaded: the extension connects out to the daemon, and every command is answered by the extension. An extension whose background worker is asleep wakes itself and looks for the daemon at least every 30 seconds, so the first command after a quiet spell may wait. The commands other than `backup` and `restore` retry three times, after 2, 10 and 20 seconds (about 30 seconds in all), and then say the extension did not reconnect; opening the Options page wakes the extension at once. `backup` and `restore` keep looking for `--wait` seconds instead (60 by default). If Chrome is closed, nothing answers: with the daemon running, a command ends with that message.
 
 `~/.haevn/config.json` holds two keys and nothing else:
 
@@ -50,13 +50,23 @@ Three things have to be true: the extension's bridge is on, the daemon is runnin
 }
 ```
 
-Anyone who can read that file can use your daemon, so keep it private (`chmod 600 ~/.haevn/config.json`). The daemon listens on `127.0.0.1` only. A flag (`--port`, `--api-key`) overrides the file for one run. You can also write the file by hand instead of running `haevn daemon`.
+Anyone who can read that file can use your daemon, so keep it private (`chmod 600 ~/.haevn/config.json`). The daemon listens on `127.0.0.1` only. A flag (`--port`, `--api-key`) overrides the file for one run.
 
-**Which commands need the daemon running?** `list`, `search`, `get`, `branches`, `info`, `export`, `import`, `health` and `logs` need `haevn daemon` running in another terminal. `backup` and `restore` do not: if nothing is listening on the port, they start a daemon of their own for the run and stop it at the end (they do read the key from `~/.haevn/config.json`, so run `haevn daemon --api-key <key>` once, or write the file). If a daemon is already running they use it, so restart it after you upgrade the CLI.
+**Without typing the key on a command line.** `haevn daemon --api-key <key>` leaves the key in your shell history. You can write the file yourself instead, and then `haevn daemon` needs no flag, and `haevn backup` and `haevn restore` find the key:
+
+```bash
+mkdir -p ~/.haevn
+printf '{"apiKey":"<the key from Settings>"}\n' > ~/.haevn/config.json
+chmod 600 ~/.haevn/config.json
+```
+
+(The port is 5517 unless you add `"port"`.) On Windows the file is `.haevn\config.json` in your user folder; the CLI is untested there.
+
+**Which commands need the daemon running?** `list`, `search`, `get`, `branches`, `info`, `export`, `import`, `health` and `logs` need `haevn daemon` running in another terminal. `backup` and `restore` do not: if nothing is listening on the port, they start a daemon of their own for the run and stop it at the end (they do read the key from `~/.haevn/config.json`, so write the file as above, or run `haevn daemon --api-key <key>` once and press Ctrl+C when it says it is waiting). If a daemon is already running they use it, so restart it after you upgrade the CLI.
 
 **Version.** `backup` and `restore` check that the CLI and the extension speak the same backup protocol, and stop with a message that names the side to update when they do not. v1.3.0 of the CLI and of the extension speak the same one. The other commands do not compare versions, but a newer CLI can ask an older extension for something it lacks: keep the two on the same release.
 
-**When it does not connect.** A wrong key, a bridge that is off, or a closed Chrome all look the same from the terminal: the extension does not connect. Check the three in that order. `haevn backup` and `haevn restore` end with exit code 75 ("ask again later") when no extension connected within `--wait`, and 1 for a wrong key.
+**When it does not connect.** A wrong key, a bridge that is off, or a closed Chrome all look the same from the terminal: the extension does not connect. Check the three in that order. `haevn backup` and `haevn restore` end with exit code 75 ("ask again later") when no extension connected within `--wait`, and 1 for a wrong key. If two Chrome profiles use the same key, the second connection replaces the first, and the first extension stops trying until you switch the bridge off and on, change the port or key, or restart the browser.
 
 ## Commands at a glance
 

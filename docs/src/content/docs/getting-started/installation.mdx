@@ -26,7 +26,7 @@ HAEVN is not on the Chrome Web Store yet. You install it from a release ZIP on G
 </Steps>
 
 <Aside type="caution">
-  Chrome does not update an extension loaded this way, and it ties the extension to the folder's path. Keep the folder where it is: loading the same files from another path makes a second, empty extension, and your archive stays with the first. To update, download the new ZIP, unzip it over the same folder, and click the reload icon on the HAEVN card in `chrome://extensions`.
+  Chrome does not update an extension loaded this way, and it ties the extension to the folder's path. Keep the folder where it is: loading the same files from another path makes a second, empty extension, and your archive stays with the first. Removing the extension from `chrome://extensions` deletes its archive too: [back it up](/user-guide/backup-restore/) first. To update, download the new ZIP, unzip it over the same folder, and click the reload icon on the HAEVN card in `chrome://extensions`.
 </Aside>
 
 ## Build from source
@@ -51,9 +51,9 @@ npm install --global @haevn/cli
 haevn --help
 ```
 
-The CLI works with the extension only after you connect the two: switch on the extension's CLI bridge and give the CLI its API key. That takes a minute and is explained in [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension).
+The CLI works with the extension only after you connect the two. The extension has a switch, the **CLI bridge**, in its Settings (off by default), and it shows an **API key**: a code the CLI must present, so that nothing else on your machine can use the bridge. Switch it on and give the CLI the key. That takes a minute and is explained in [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension).
 
-Use a CLI and an extension from the same release. `haevn backup` and `haevn restore` compare a protocol number with the extension and refuse to run when the two disagree; they name the one to update.
+Use a CLI and an extension from the same release. `haevn backup` and `haevn restore` compare the version number of the backup format (the backup protocol, 1 in v1.3.0) with the extension's and refuse to run when the two disagree; they name the one to update.
 
 ## Verify the installation
 
@@ -63,7 +63,7 @@ Right-click the icon and choose **Options** to open the full archive page. This 
 
 ## Permissions
 
-HAEVN asks Chrome for these permissions (`src/manifest.json`):
+HAEVN asks Chrome for these permissions (they are listed in the extension's manifest, the `manifest.json` file at the top of its folder):
 
 | Permission | Why it's needed |
 |---|---|

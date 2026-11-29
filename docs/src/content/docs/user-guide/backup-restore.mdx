@@ -36,27 +36,118 @@ haevn backup ~/backups/haevn            # the archive, into that directory
 haevn backup ~/backups/haevn --wait 120 # give Chrome two minutes to connect
 ```
 
-It needs three things, set up once as described in [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension): Chrome open with the HAEVN extension, the extension's CLI bridge switched on in **Settings**, and the extension's API key saved in `~/.haevn/config.json` (running `haevn daemon --api-key <key>` once writes it). You do not have to start the daemon yourself: if none is listening, `haevn backup` starts its own for the run and stops it when it is done. A daemon that is already running is used as it is, so restart it after you upgrade the CLI. Use a CLI and an extension from the same release; if their backup protocols differ, the run stops and says which to update.
+It needs three things, set up once as described in [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension): Chrome open with the HAEVN extension, the extension's CLI bridge switched on in **Settings**, and the extension's API key saved in `~/.haevn/config.json`. To get the key into that file, either write it by hand (the [CLI page](/user-guide/cli/#connect-the-cli-to-the-extension) shows how), or run `haevn daemon --api-key <key>` in a terminal, wait until it says it is waiting for the extension, and stop it with Ctrl+C: the daemon runs in the foreground until you stop it, and it saves the key as it starts. You do not have to run the daemon for a backup: if none is listening, `haevn backup` starts its own for the run and stops it when it is done. A daemon that is already running is used as it is, so restart it after you upgrade the CLI. Use a CLI and an extension from the same release; if their backup protocols differ, the run stops and says which to update.
 
 A run writes into `<dir>.partial` and swaps it for `<dir>` only when every file has arrived and its size matches what the extension said. A failed run leaves the previous backup as it was, with no `.partial` behind. One chat or file that cannot be read fails the whole run. A chat you delete while the run is going is left out and listed in the manifest's `vanished`.
 
-`<dir>` must be empty, missing, or a previous backup, and not a symbolic link. A directory that holds anything else is refused.
+`<dir>` does not have to exist: `haevn backup` creates it, and its parent folders, as it needs them. If it does exist it must be empty or a previous backup, and not a symbolic link; a directory that holds anything else is refused. The run builds `<dir>.partial` beside `<dir>` and keeps the previous `<dir>` until the new one is whole, so the disk needs room for two backups at once.
 
 Options:
 
-- `--wait <s>`: seconds to wait for the extension to connect, or to come back after the connection was lost. Default 60.
+- `--wait <s>`: seconds to wait for the extension to connect, or to come back after the connection was lost. Default 60. The extension looks for the daemon at least every 30 seconds while Chrome is running, so the default covers a missed look; a scheduled job should give more (300).
 
 There is no limit on the whole run. A connection that keeps dropping can cost up to `--wait` each time, so a scheduled job should be bounded by its runner's own time limit. A run that gets SIGTERM ends cleanly.
 
-### Run it on a schedule
+### What a successful backup looks like
 
-A backup needs Chrome to be running, so a scheduled run works on a machine where Chrome stays open (a desktop that is logged in). If Chrome is closed, `haevn backup` waits `--wait` seconds and exits with 75, and nothing is written. A nightly job with cron (`crontab -e`; use the full path that `which haevn` prints):
+While it runs, `haevn backup` prints a progress line to stderr every 250 chats. When it is done it prints one line to stdout and exits 0:
 
 ```text
-0 3 * * * /usr/local/bin/haevn backup "$HOME/backups/haevn" --wait 300
+haevn backup: 250 of 696 chats
+haevn backup: 500 of 696 chats
+Backed up 696 chats and 1204 media files (1.70 GB) to /Users/you/backups/haevn in 212.4 s.
 ```
 
-A launchd job on macOS or a systemd timer on Linux runs the same command. Each run replaces the previous backup in the folder, so keep older copies yourself if you want them (copy the folder, or back it up with your usual tool).
+(The numbers are an example. The sizes use MB below 1 GB and GB above, and the time depends on your media: chats are small, images and files are what take time. The line adds ", N deleted while it ran" when you deleted chats during the run.) A run that does not finish prints one line to stderr instead, `haevn backup: not now (exit 75): <why>` or `haevn backup: failed (exit 1): <why>`, and leaves the previous backup as it was.
+
+To check later that a scheduled run worked, look at the backup itself. `manifest.json` is written last, and it says when and what:
+
+```bash
+cat ~/backups/haevn/manifest.json
+```
+
+```json
+{
+  "format": "haevn-backup",
+  "version": 1,
+  "createdAt": "2026-11-29T03:02:41.118Z",
+  "haevnVersion": "1.3.0",
+  "dbSchema": 21,
+  "chats": 696,
+  "mediaFiles": 1204,
+  "bytes": 1824337920,
+  "vanished": []
+}
+```
+
+`createdAt` is the time of the last complete run, and `chats` should match the count in the archive. A directory with no `manifest.json`, or a `<dir>.partial` beside it that stays, is a run that did not finish. Have the scheduler write the command's output to a log file, as in the examples below, and read its last lines.
+
+### Run it on a schedule
+
+**Chrome has to be running, with HAEVN loaded and the CLI bridge switched on. That is the one requirement.** From the code:
+
+- **Chrome running, the extension idle: it wakes itself.** The extension keeps an alarm that fires every 30 seconds. The alarm wakes its idle background worker, and the worker looks for the daemon at `localhost` on the port from Settings. A backup starts its own daemon, so the extension finds it within about 30 seconds, inside the default `--wait` of 60. Nobody has to open the Options page. Chrome decides exactly when an alarm fires, so on a busy or just-woken machine it can take longer; give a scheduled run `--wait 300`.
+- **Chrome closed: nothing can answer.** There is no extension process to connect. `haevn backup` waits `--wait` seconds, writes nothing, and exits 75 ("not now"). When Chrome starts again, the extension reconnects on its own (it connects as it starts and the alarm resumes).
+- **The bridge off, or the key wrong:** the same wait ends in 75 (bridge off) or 1 (an extension connected with another key). See [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension).
+
+So a scheduled run works on a machine where Chrome is open at the scheduled time (a desktop where you are logged in), and not on one where Chrome is closed. Whether Chrome stays running with no window open depends on its own setting for background apps (untested here).
+
+Each run replaces the previous backup in the folder, so keep older copies yourself if you want them (copy the folder, or back it up with your usual tool).
+
+**macOS: launchd.** Find the two paths first: `command -v node` and `command -v haevn` (`which` does the same). Save this as `~/Library/LaunchAgents/dev.haevn.backup.plist`, replacing `YOU` and the two program paths:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.haevn.backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/opt/homebrew/bin/haevn</string>
+    <string>backup</string>
+    <string>/Users/YOU/backups/haevn</string>
+    <string>--wait</string>
+    <string>300</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/YOU/Library/Logs/haevn-backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/YOU/Library/Logs/haevn-backup.log</string>
+</dict>
+</plist>
+```
+
+`haevn` is a script that starts with `#!/usr/bin/env node`, and a launchd job has almost no `PATH`, so the plist runs `node` by its full path and gives it the script. If you installed Node with nvm, both paths are inside `~/.nvm/versions/node/<version>/bin/`, and they change when you switch Node versions: edit the plist then. Then load it, run it once now to see that it works, and read the log:
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.haevn.backup.plist
+launchctl kickstart gui/$(id -u)/dev.haevn.backup      # run it now
+tail ~/Library/Logs/haevn-backup.log                   # the line from "What a successful backup looks like"
+launchctl print gui/$(id -u)/dev.haevn.backup | grep 'last exit code'   # 0 is done, 75 is "not now"
+```
+
+(`launchctl load ~/Library/LaunchAgents/dev.haevn.backup.plist` is the older form of the first command, and `launchctl bootout gui/$(id -u)/dev.haevn.backup` unloads the job.) A LaunchAgent runs only while you are logged in, which is also when Chrome can be open. If the Mac is asleep at 03:00, launchd runs the job when it wakes (see `man launchd.plist`, `StartCalendarInterval`); cron does not.
+
+**Linux, and cron generally.** A cron job has a bare `PATH` too, usually `/usr/bin:/bin`, so `node` and `haevn` are not found unless you set it. Put the line `PATH=` first in the crontab (`crontab -e`) with the directory that holds both, written out in full: cron does not expand `$HOME` in that line.
+
+```text
+PATH=/usr/local/bin:/usr/bin:/bin
+0 3 * * * haevn backup "$HOME/backups/haevn" --wait 300 >> "$HOME/.haevn/backup.log" 2>&1
+```
+
+With nvm, replace the first line with the full path of the version's `bin` directory, such as `PATH=/home/you/.nvm/versions/node/v22.11.0/bin:/usr/bin:/bin`. A systemd user timer would run the same command (no unit is given here, and none is tested). Cron also exists on macOS, but use launchd there.
+
+**Windows.** Task Scheduler can run the same command (`haevn backup "%USERPROFILE%\backups\haevn" --wait 300`, in a task that runs when you are logged on). This is untested: the CLI has not been checked on Windows, and the rest of this guide writes Unix paths.
 
 ### Exit codes
 
@@ -136,13 +227,20 @@ If every chat is in but the search index could not be brought up to date, the ru
 ## Restoring on a new machine
 
 <Steps>
-1. Install the `haevn` CLI: `npm install --global @haevn/cli`. Backup and restore are in v1.3.0 and later.
+1. Copy the backup folder to the new machine (an external drive, `scp -r`, `rsync`, whatever you use). It is an ordinary folder: `manifest.json`, `index.jsonl`, `chats/` and `media/` must all come across.
 
-2. Install the HAEVN extension in Chrome from the same release ([Installation](/getting-started/installation/)). Open its archive page, go to **Settings**, switch on the CLI bridge, and copy the API key. Run `haevn daemon --api-key <key>` once to save it in `~/.haevn/config.json`, then stop the daemon with Ctrl+C. See [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension).
+2. Install [Node.js](https://nodejs.org) 20.3 or later, then the CLI: `npm install --global @haevn/cli`. Backup and restore are in v1.3.0 and later.
 
-3. Run `haevn restore <dir> --dry-run` and read what it says. Then run `haevn restore <dir>` and answer `y`.
+3. Install the HAEVN extension in Chrome ([Installation](/getting-started/installation/)), open its archive page, go to **Settings**, and in the **CLI Integration** card switch the bridge on and copy the API key. Put the key in `~/.haevn/config.json` (the [CLI page](/user-guide/cli/#connect-the-cli-to-the-extension) shows how), and leave Chrome open.
 
-4. Set your settings again by hand. Settings and keys are not in a backup, so the metadata endpoint, Open WebUI instances and the rest must be configured again.
+4. Run `haevn restore <dir> --dry-run` and read what it says. Then run `haevn restore <dir>` and answer `y`. You do not need to be signed in to the AI sites for this. Sign in only when you want to sync again.
 
-5. Give search time. It fills in as the index is rebuilt after the restore. Thumbnails come back as they are made.
+5. Set your settings again by hand. Settings and keys are not in a backup, so the metadata endpoint, the Open WebUI address and the rest must be configured again.
+
+6. Give search time. It fills in as the index is rebuilt after the restore. Thumbnails come back as they are made.
 </Steps>
+
+**Which versions.** The CLI and the extension must speak the same backup protocol (a number in the backup format, 1 in v1.3.0): `haevn restore` stops and names the side to update when they do not. Separately, the extension must not be older than the backup: a backup made by a newer HAEVN will not go into an older extension, so install a release at least as new as the one that made the backup (`haevnVersion` in the backup's `manifest.json`). Take the newest release for both the CLI and the extension unless a restore tells you otherwise.
+
+**After the restore.** Restored chats keep their platform and platform ID, and syncing one again (once you are signed in) updates that same entry; it does not make a second copy. The restored chats' "last synced" dates are the ones the backup recorded.
+

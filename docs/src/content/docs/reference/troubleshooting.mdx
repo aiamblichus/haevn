@@ -29,9 +29,9 @@ This rebuilds the index from scratch. For large archives (1000+ conversations), 
 
 ---
 
-## Sync button is missing or greyed out
+## SYNC button is missing or greyed out
 
-**Symptom:** The HAEVN popup opens but doesn't show a Sync button.
+**Symptom:** The HAEVN popup opens but doesn't show a SYNC button.
 
 **Causes and fixes:**
 
@@ -105,7 +105,7 @@ If the problem persists, check the extension's error log: click **Details** on t
 2. In **Settings**, the **CLI Integration** card has **Enable extension WebSocket bridge** ticked.
 3. The daemon is running with the key the card shows (`haevn daemon --api-key <key>`), on the port the card shows. `backup` and `restore` start their own daemon, but every other command needs this one.
 4. `~/.haevn/config.json` holds the same key. If you pressed **Regenerate**, the old key is dead: copy the new one.
-5. Open the Options page to wake the extension, then retry.
+5. Wait up to 30 seconds (an idle extension wakes itself and looks for the daemon at least that often), or open the Options page to wake it at once, then retry.
 
 See [Connect the CLI to the extension](/user-guide/cli/#connect-the-cli-to-the-extension). `haevn logs --level warn` shows what the extension logged.
 
