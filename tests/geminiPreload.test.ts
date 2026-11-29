@@ -25,14 +25,21 @@ function domOf(html: string): Document {
 
 const BAR = "mat-progress-bar mdc-linear-progress--indeterminate";
 
-/** Turn `n` of a chat: a prompt and its answer. */
+/**
+ * Turn `n` of a chat: a prompt and its answer, in a container of their own as on the page. The
+ * extractor looks for a message's timestamp in its parent, so turns that all share one parent make
+ * each message scan the whole chat: 40 rounds of that took 2.3 s alone and over 5 s in a loaded
+ * full run (HVN-185), with no clock involved (the timers here are fake).
+ */
 const turn = (n: number) => `
+  <div class="conversation-container">
   <user-query><span class="user-query-container"><div class="query-content">
     <div class="query-text"><p class="query-text-line">Question ${n}</p></div>
   </div></span></user-query>
   <model-response><message-content class="model-response-text"><div class="markdown">
     <p>Answer ${n}.</p>
-  </div></message-content></model-response>`;
+  </div></message-content></model-response>
+  </div>`;
 
 const turns = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => turn(from + i)).join("");
