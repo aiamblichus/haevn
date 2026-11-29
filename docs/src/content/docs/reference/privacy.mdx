@@ -11,10 +11,12 @@ HAEVN stores everything locally in your browser. HAEVN runs no servers of its ow
 
 | What | Where |
 |---|---|
-| Conversation data and metadata | IndexedDB (browser storage) |
-| Search index | IndexedDB |
-| Media files (images, documents, audio, video) | Origin Private File System (OPFS) |
+| Conversations, messages and metadata | IndexedDB (browser storage) |
+| Search index | A SQLite file (FTS5) in the Origin Private File System (OPFS), the browser's private file area for the extension |
+| Media files (images, documents, audio, video) | OPFS |
+| Thumbnails | IndexedDB |
 | Extension settings, including AI endpoint URLs and API keys | `chrome.storage.local` |
+| Logs | The extension's own log buffer (the last 1,000 entries by default) |
 
 ## What leaves your machine
 
@@ -30,7 +32,7 @@ HAEVN is built so that nothing leaves your machine without your consent. The lis
 
 3. **A starmap embeddings endpoint, if you turn it on.** This is off by default. It runs only when AI metadata, starmap and embeddings are all on, and an endpoint and a model are set. HAEVN sends batches of up to 10 chats to `{URL}/embeddings`. The input for each chat is its metadata: title, description, synopsis, categories and keywords, whether you wrote them or the AI did. The conversation text itself is not sent, but the metadata summarises it.
 
-4. **Your own machine.** The CLI talks to a daemon on `localhost`. That traffic stays on your machine.
+4. **Your own machine.** The CLI talks to a daemon on `localhost`, and the extension connects to that daemon over a local WebSocket. That traffic stays on your machine. A local Open WebUI or a local AI endpoint (Ollama, LM Studio) is reached over `localhost` too.
 
 HAEVN has no default AI endpoint. You set the URL, and the key if the endpoint needs one.
 
@@ -40,19 +42,30 @@ The API keys you enter for the AI metadata and embeddings endpoints are stored i
 
 HAEVN does not store your login to any AI platform. When you sync, it uses your browser's existing session.
 
+## Permissions
+
+The extension declares these host permissions in `src/manifest.json`. A host permission lets HAEVN read from that site with your browser session, and nothing else.
+
+| Why | Hosts |
+|---|---|
+| The AI platforms HAEVN syncs from | `gemini.google.com`, `bard.google.com`, `claude.ai`, `poe.com`, `chat.openai.com`, `chatgpt.com`, `chat.qwen.ai`, `cdn.qwenlm.ai`, `chat.deepseek.com`, `aistudio.google.com`, `grok.com`, `x.ai`, `assets.grok.com` |
+| Images Google's chat products serve | `lh3.googleusercontent.com`, `lh3.google.com` (Gemini uploads and generated images are downloaded from these) |
+| Your own machine | `localhost`, `127.0.0.1` (the CLI bridge, a local Open WebUI, a local AI endpoint) |
+
+The other permissions (`storage`, `tabs`, `scripting`, `activeTab`, `downloads`, `notifications`, `alarms`, `offscreen`, `webRequest`) are explained on [Installation](/getting-started/installation/#permissions).
+
+The extension pages also run under a content security policy of `script-src 'self' 'wasm-unsafe-eval'`. `'self'` means only scripts shipped inside the extension run, never a script loaded from a website. `'wasm-unsafe-eval'` allows WebAssembly, which the search needs: SQLite is a WebAssembly program. It does not allow `eval` of strings or remote code. HAEVN loads no fonts from the web: they ship with the extension.
+
+## Logs
+
+HAEVN keeps a log of what the extension did, for troubleshooting (`haevnDebug.getLogs()`, the Logs page at `logs.html` inside the extension, `haevn logs`). A log line names a chat by its ID and a provider by its name, and gives sizes and counts. Since v1.3.0 it holds no chat text, titles or search queries, and no file names or prompts. A provider's own short error message can still appear in it, so read a log before you paste it into a bug report.
+
 ## Storage limits
 
-Chrome's storage quotas apply:
-
-| Storage type | Typical quota |
-|---|---|
-| IndexedDB | ~50MB per extension (configurable) |
-| OPFS | ~600MB+ (device dependent, much larger) |
-
-Media files are stored in OPFS specifically because it supports much larger files than IndexedDB. Text content, metadata, thumbnails, and the search index all live in IndexedDB.
+Chrome decides how much a browser origin may store: the limit is a share of the free space on your disk, not a fixed number. Media files are kept in OPFS, which is made for large files; conversations, metadata and thumbnails are in IndexedDB; the search index is its own OPFS file.
 
 <Aside type="tip">
-  Check your current OPFS usage by running `haevnDebug.opfs.usage()` in the Options page console.
+  Check your current usage and quota by running `haevnDebug.opfs.usage()` in the Options page console. It reports the whole extension's storage, not only OPFS. See [Troubleshooting](/reference/troubleshooting/#open-the-console) for how to open the console.
 </Aside>
 
 ## What HAEVN accesses
