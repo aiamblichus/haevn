@@ -40,7 +40,7 @@ HAEVN can import conversations from external sources — useful for seeding your
 
 3. In the dialog, pick the **Format** from the menu first: it decides how the file is read. The dialog then asks for the kind of file that format takes (a ZIP, a JSON file, `.jsonl` session files, or Markdown files). Drop the file on the dialog or choose it.
 
-4. Click **Import**. HAEVN processes the file and adds the conversations to your archive. Fragments show a plan first and wait for your confirmation.
+4. Click **Start Import**. HAEVN processes the file and adds the conversations to your archive. Fragments show a plan first and wait for your confirmation: the button is then **Import N fragments**.
 
 5. The search index rebuilds automatically once the import completes.
 </Steps>
@@ -96,7 +96,7 @@ For the exact HAEVN Markdown schema (YAML frontmatter + role delimiters), see [R
 
 - Each conversation is added to your archive with its messages' original timestamps. It is marked as synced at the time of the import, its AI metadata is taken from the file only when the chat has none here yet, and it brings no embeddings. To put an archive back exactly as it was, use [`haevn restore`](/user-guide/backup-restore/)
 - Attachments and images are extracted and stored in OPFS
-- Existing chats are overwritten by default (use `--no-overwrite` in CLI to skip existing IDs)
+- Existing chats are overwritten by default: the dialog's **Overwrite existing chats with the same ID** box is ticked, and you untick it to skip existing IDs (in the CLI, use `--no-overwrite`). Fragments have no such box
 - The search index is updated after the import: small imports index as they save, and an import of more than 20 chats rebuilds the index once at the end (unless `--skip-index` in the CLI)
 - A chat that could not be saved is reported as an error, not counted as skipped
 

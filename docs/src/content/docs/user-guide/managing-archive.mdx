@@ -50,8 +50,8 @@ Click **Cancel** (or close the dialog) to abort.
 
 **Sort by:** Use the Sort dropdown to order conversations by:
 - **Sync Time** (default) — most recently synced first
-- **Title** — alphabetical
 - **Modified Time** — by the conversation's last activity on the platform
+- **Title** — alphabetical
 
 The button beside the menu flips the direction.
 
@@ -70,11 +70,11 @@ Each row has up to six action buttons:
 | **Sync Now** | Re-syncs the conversation to pick up new messages |
 | **Open at Provider** | Opens the original conversation on the source platform |
 | **Open in Viewer** | Opens the conversation in HAEVN's [built-in viewer](/user-guide/viewer/) |
-| **Export** | Opens the export dialog for this conversation: HAEVN JSON, HAEVN Markdown or Pi session JSONL |
+| **Export** | Opens the export dialog for this conversation: HAEVN Archive ZIP (the default), HAEVN JSON, HAEVN Markdown or Pi session JSONL |
 | **Edit Metadata** | View or edit the AI-generated metadata (title, description, categories, keywords) |
 | **Delete** | Removes the conversation from your archive |
 
-Conversations that were imported from a file (Claude Code, Codex, Pi, OpenRouter, fragments) have no platform to sync from, so their rows have no **Sync Now** and no **Open at Provider**.
+Conversations that were imported from a file (Claude Code, Codex, Pi, OpenRouter, fragments) have no platform to sync from, so their rows have no **Sync Now** and no **Open at Provider**. An Open WebUI chat has **Open at Provider** only when it recorded the address of its server; one that did not has no such button.
 
 <Aside>
   A deleted conversation leaves the list at once, and "Deleted N chats — Undo" appears in the corner of the page for five minutes. Click **Undo** to bring them back. After five minutes the conversations and their media are removed for good, and **Undo** is gone. Re-syncing is not an undo: it works for a web chat only, and an imported chat or fragment cannot be fetched again.
@@ -88,7 +88,7 @@ You can act on multiple conversations at once:
 
 2. Once one or more are selected, the **Export Selected** and **Delete Selected** buttons activate in the toolbar.
 
-3. Click **Export Selected**. One conversation can be exported as HAEVN JSON, HAEVN Markdown or Pi JSONL; two or more are always written as one HAEVN ZIP (the dialog offers only the ZIP then). See [Export](/user-guide/export/).
+3. Click **Export Selected**. One conversation can be exported as a HAEVN Archive ZIP, HAEVN JSON, HAEVN Markdown or Pi JSONL; with two or more the format is locked to the ZIP (the format menu is greyed out on it). See [Export](/user-guide/export/).
 
 4. Click **Delete Selected** to remove all selected conversations from the archive. HAEVN asks you to confirm first, and the Undo above applies.
 

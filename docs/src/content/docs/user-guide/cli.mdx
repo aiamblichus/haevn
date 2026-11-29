@@ -31,7 +31,7 @@ Check the install with `node --version` (20.3 or later) and `haevn --version`. I
 The CLI never touches your archive itself. The extension in your running Chrome does, and it reaches the CLI through two things you set up here. The **bridge** is a switch in the extension's Settings that lets it connect to a program on your own machine. The **API key** is a code the extension shows and the CLI must present, so that nothing else on your machine can use the bridge. Three things have to be true: the bridge is on, the daemon (the program the extension connects to) is running or can be started with the key, and Chrome is open.
 
 1. **Switch on the bridge.** Open the archive page (right-click the HAEVN icon, **Options**), choose **Settings** in the left sidebar, and find the **CLI Integration** card. Tick **Enable extension WebSocket bridge**. It is off by default.
-2. **Copy the API key.** The same card shows it in the **API key** field, with **Copy** and **Regenerate** buttons. Regenerating makes a new key and cuts the daemon's current connection, so you would start the daemon again with the new key. The card also shows the **Daemon port** (default 5517); change it only if another program uses that port.
+2. **Copy the API key.** The same card shows it in the **API key** field, with **Copy** and **Regenerate** buttons. Click **Regenerate**, then **Confirm regen** (the button asks again for four seconds, so a stray click does nothing). Regenerating makes a new key and cuts the daemon's current connection, so you would start the daemon again with the new key. The card also shows the **Daemon port** (default 5517); change it only if another program uses that port.
 3. **Start the daemon** in a terminal and leave it running:
 
    ```bash

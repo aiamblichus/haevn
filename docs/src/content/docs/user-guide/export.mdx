@@ -43,7 +43,7 @@ To export a selection of conversations:
 
 ## Exporting your entire archive
 
-Click **Export All** in the Archive toolbar to download the chats the list is showing as one ZIP file. It follows your filters: with a Provider or Category filter set, only those chats are exported, and with a search active, only the chats that match (the dialog says so). Clear the filters first to export everything. For large archives, ZIP generation runs in the background — the download will start automatically when it's ready.
+Click **Export All** in the Archive toolbar to download the chats the list is showing as one ZIP file (when a filter or search leaves one chat, the dialog offers every format, as for a single chat). It follows your filters: with a Provider or Category filter set, only those chats are exported, and with a search active, only the chats that match (the dialog says so). Clear the filters first to export everything. For large archives, ZIP generation runs in the background — the download will start automatically when it's ready.
 
 <Aside type="tip">
   **Backing up your archive:** use `haevn backup`, not Export All. An export moves your conversations to another machine or tool, but re-importing it does not put them back exactly as they were: each chat is marked as synced at the time of the import, its AI metadata is read from the file only when the chat has none yet, and no embeddings come back. The [Backup and Restore](/user-guide/backup-restore/) page covers the backup and how to restore it. The archive ZIP can still be re-imported on another machine with the [Import](/user-guide/import/) feature.

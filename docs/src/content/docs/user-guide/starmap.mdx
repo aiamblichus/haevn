@@ -30,14 +30,14 @@ The map is drawn from **embeddings**: a list of numbers an AI model computes fro
 
 3. Fill in **Embedding API URL**, **Embedding Model** and, if the endpoint needs one, **Embedding API Key**.
 
-4. Watch the status line in the card. It reads `N queued · N processing · N unprocessable`, or **Idle** when the queue is empty. When it is idle, choose **Starmap** in the left sidebar.
+4. Watch the status line in the card. It reads `N queued · N processing · N unprocessable`, leaving out a part that is zero, or **Idle** when the queue is empty (it then adds that the queue refresh runs every 5 minutes). When it is idle, choose **Starmap** in the left sidebar.
 </Steps>
 
 ## The map
 
 - **Rotate** by dragging, **zoom** with the mouse wheel. The map turns slowly by itself; the pause button in the header stops that (it pauses the turning only, not the embeddings).
 - **Hover** over a point to see a preview card of the chat. **Click** a point for its title, description, categories and keywords, with an **Open in Viewer** button. Click empty space to clear the selection.
-- The line under the title reads, for example, `812 chats · 9 clusters · 640ms · queued 3 · not shown 0`: the chats drawn, the clusters found, how long the layout took, the chats still waiting for an embedding, and embeddings whose chat is not drawn (a deleted chat's, for instance).
+- The view is titled **Constellation**. The line under the title reads, for example, `812 chats · 9 clusters · 640ms · queued 3 · not shown 0`: the chats drawn, the clusters found, how long the layout took, the chats still waiting for an embedding, and embeddings whose chat is not drawn (a deleted chat's, for instance).
 - **Recompute layout** draws the map again from the current embeddings.
 - **Starmap parameters** opens a dialog with the layout's settings: UMAP neighbours (smaller finds finer groups), UMAP min dist (how tightly points pack), the seed (the same seed gives the same map), and the cluster mode. In **Auto** HAEVN picks the number of clusters; in **Manual** you give it (1 to 256). **Apply now** recomputes at once; **Save as default** keeps the values for the next time.
 

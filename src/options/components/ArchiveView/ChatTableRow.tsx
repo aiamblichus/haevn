@@ -71,8 +71,10 @@ export const ChatTableRow = ({
         {formatChatDate(chat)}
       </div>
 
-      {/* Actions column */}
-      <div className="w-56 flex-shrink-0 py-1 px-2 flex items-center">
+      {/* Actions column. Six 40px buttons with their gaps and padding need 276px; w-72 (288px) holds
+          them. A narrower cell clipped Delete and scrolled the list sideways when it took focus
+          (HVN-193). The header's Actions cell in ArchiveView.tsx is the same width. */}
+      <div className="w-72 flex-shrink-0 py-1 px-2 flex items-center">
         <div className="flex items-center gap-1 text-muted-foreground">
           {canSync && (
             <Button
