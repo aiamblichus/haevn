@@ -3,8 +3,10 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { actionHeader } from "../daemon/client.js";
+import { actionHeader, callFrame, pipeIn } from "../daemon/client.js";
+import { startDaemon } from "../daemon/server.js";
 import {
   type FakeChat,
   FakeExtension,
@@ -650,6 +652,41 @@ describe("haevn restore, a backup it will not use (exit 1, nothing written)", ()
     expect(missing.code).toBe(1);
     expect(missing.message).toContain("media/claude%3Aa1/msg1_0.png could not be read");
     expect(t2.extension.restoreEvents.at(-1)).toMatchObject({ kind: "finish" });
+  });
+
+  it("an upload cut after the extension began to read it ends that read as a failed pipe, nothing unhandled", async () => {
+    // The daemon sends its response head to the extension with the first bytes, so a cut that
+    // comes later breaks the extension's read of the body, not its fetch. In "a file that got
+    // shorter" the cut and the extension's read race, and on a CI runner the read could win; here
+    // the extension is made to be reading before the cut.
+    const t = await target(archiveNow(), {}, { start: false });
+    const daemon = await startDaemon({ port: t.port, apiKey: KEY });
+    try {
+      t.extension.start();
+      const endpoint = { port: t.port, apiKey: KEY };
+      await vi.waitFor(() => callFrame(endpoint, { action: "restoreBegin", chats: 1 }), {
+        timeout: 5_000,
+        interval: 20,
+      });
+      const source = new Readable({ read() {} });
+      source.push(Buffer.from("ten bytes!"));
+      const cut = setTimeout(() => source.destroy(new Error("the file ended short")), 300);
+
+      await expect(
+        pipeIn(
+          endpoint,
+          { action: "restoreChat", chatId: "claude:a1", index: false },
+          source,
+          1_000,
+        ),
+      ).rejects.toBeDefined();
+      clearTimeout(cut);
+      // Vitest fails the run on a rejection nobody handled; give one the time to surface
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    } finally {
+      t.extension.stop();
+      await daemon.stop();
+    }
   });
 
   it("an index that names a media file with a path in its name", async () => {

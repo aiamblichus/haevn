@@ -301,7 +301,15 @@ export class FakeExtension {
       this.fail(ws, frame, "PIPE_FAILED", `the daemon's pipe answered ${res?.status ?? "nothing"}`);
       return;
     }
-    const body = Buffer.from(await res.arrayBuffer());
+    // The daemon sends its head with the first bytes, so a cut upload breaks this read, not the fetch
+    const body = await res.arrayBuffer().then(
+      (bytes) => Buffer.from(bytes),
+      () => null,
+    );
+    if (!body) {
+      this.fail(ws, frame, "PIPE_FAILED", "the daemon's pipe ended before the body did");
+      return;
+    }
     const chatId = String(frame.chatId);
     if (frame.action === "restoreMedia") {
       const name = String(frame.name);
