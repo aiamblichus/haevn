@@ -22,6 +22,41 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Refuse a bad tag before installing or building anything.
+      - name: Get version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version '$VERSION' is not X.Y.Z"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      # The version bump commit sets the version; the release refuses a tag that does not match it.
+      - name: Check the version matches package.json and manifest.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          PKG=$(jq -r .version package.json); MAN=$(jq -r .version src/manifest.json)
+          if [ "$PKG" != "$VERSION" ] || [ "$MAN" != "$VERSION" ]; then
+            echo "::error::Tag $VERSION, package.json $PKG, manifest.json $MAN: bump the version before tagging"; exit 1
+          fi
+
+      # The release notes are this version's section of CHANGELOG.md: from "## [vX.Y.Z]" to the next "## [".
+      - name: Release notes from CHANGELOG.md
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          scripts/release-notes.sh "$TAG" CHANGELOG.md > "$RUNNER_TEMP/release_notes.txt"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -57,52 +92,19 @@ jobs:
       - name: Build extension
         run: pnpm run build
 
-      - name: Get version
-        id: version
-        env:
-          EVENT: ${{ github.event_name }}
-          INPUT_VERSION: ${{ github.event.inputs.version }}
-        run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then
-            VERSION="$INPUT_VERSION"
-          else
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          fi
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Version '$VERSION' is not X.Y.Z"; exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-
-      # The version bump commit sets the version; the release refuses a tag that does not match it.
-      - name: Check the version matches package.json and manifest.json
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          PKG=$(jq -r .version package.json); MAN=$(jq -r .version src/manifest.json)
-          if [ "$PKG" != "$VERSION" ] || [ "$MAN" != "$VERSION" ]; then
-            echo "::error::Tag $VERSION, package.json $PKG, manifest.json $MAN: bump the version before tagging"; exit 1
-          fi
-
       - name: Create distribution ZIP
         run: |
           cd dist
           zip -r ../haevn-extension-v${{ steps.version.outputs.version }}.zip .
           cd ..
 
-      # The release notes are this version's section of CHANGELOG.md: from "## [vX.Y.Z]" to the next "## [".
-      - name: Release notes from CHANGELOG.md
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          scripts/release-notes.sh "$TAG" CHANGELOG.md > release_notes.txt
-
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Release ${{ steps.version.outputs.tag }}
-          body_path: release_notes.txt
+          body_path: ${{ runner.temp }}/release_notes.txt
+          target_commitish: ${{ github.sha }}
           draft: false
           prerelease: false
           files: |

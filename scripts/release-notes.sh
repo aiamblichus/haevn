@@ -5,6 +5,10 @@
 set -euo pipefail
 tag="${1:?usage: release-notes.sh TAG [CHANGELOG]}"
 file="${2:-CHANGELOG.md}"
+if [ ! -r "$file" ]; then
+  echo "release-notes: cannot read $file" >&2
+  exit 1
+fi
 notes=$(awk -v h="## [$tag]" '
   index($0, h) == 1 { on = 1; next }
   on && /^## \[/ { exit }
