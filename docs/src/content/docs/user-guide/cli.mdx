@@ -62,7 +62,7 @@ chmod 600 ~/.haevn/config.json
 
 (The port is 5517 unless you add `"port"`.) On Windows the file is `.haevn\config.json` in your user folder; the CLI is untested there.
 
-**Which commands need the daemon running?** `list`, `search`, `get`, `branches`, `info`, `export`, `import`, `health` and `logs` need `haevn daemon` running in another terminal. `backup` and `restore` do not: if nothing is listening on the port, they start a daemon of their own for the run and stop it at the end (they do read the key from `~/.haevn/config.json`, so write the file as above, or run `haevn daemon --api-key <key>` once and press Ctrl+C when it says it is waiting). If a daemon is already running they use it, so restart it after you upgrade the CLI.
+**Which commands need the daemon running?** `list`, `search`, `get`, `branches`, `similar`, `info`, `export`, `import`, `health` and `logs` need `haevn daemon` running in another terminal. `backup` and `restore` do not: if nothing is listening on the port, they start a daemon of their own for the run and stop it at the end (they do read the key from `~/.haevn/config.json`, so write the file as above, or run `haevn daemon --api-key <key>` once and press Ctrl+C when it says it is waiting). If a daemon is already running they use it, so restart it after you upgrade the CLI.
 
 **Version.** `backup` and `restore` check that the CLI and the extension speak the same backup protocol, and stop with a message that names the side to update when they do not. v1.3.0 of the CLI and of the extension speak the same one. The other commands do not compare versions, but a newer CLI can ask an older extension for something it lacks: keep the two on the same release.
 
@@ -75,6 +75,7 @@ Run `haevn --help`, or `haevn <command> --help`, for every flag.
 - `haevn list` — browse chats (`msgs` and `br` columns: messages and branches). `-p` platform, `-l` limit, `--offset` page, `--sort`, `--after`, `-m` metadata columns.
 - `haevn search "<query>"` — message-level search with context snippets.
 - `haevn branches <chatId>` — inspect tree/forks with short message refs.
+- `haevn similar <chatId>` — the chats nearest to one, by their stored embeddings (`-l` limit, `-f` format). Nothing is sent to an endpoint; see [Starmap](/user-guide/starmap/).
 - `haevn get <chatId> -m <messageRef>` — fetch one branch by short ref.
 - `haevn info <chatId>` — view or edit metadata for a single chat.
 - `haevn export <chatId> -o file --format <haevn_json|haevn_markdown|pi_session_jsonl>` — export one chat.
@@ -103,6 +104,7 @@ The short flags mean different things in different commands, so check `--help`. 
 | `search` | `-p` platform, `--category`, `-l` limit of chats, `-c` characters of context around a match, `--after` and `--before` dates, `--no-metadata`, `-f` format |
 | `get` | `-m` message ref (fetch its branch), `--all-branches`, `--head N` and `-t` / `--tail N` first or last messages, `-o` output file, `-f` format (`markdown`, `json`), `--include-media`, `--include-thinking`, `--skip-system` |
 | `branches` | `--show-ids`, `-f` format (`tree`, `json`) |
+| `similar` | `-l` limit (default 10), `-f` format (`text`, `json`) |
 | `export` | `-o` output file (required), `-f` format, `--all-branches` (Markdown only; a file for reading, not for import) |
 | `import` | `--format`, `--no-overwrite`, `--skip-index`, `--prompt` (image and video), `--dry-run` and `--assign-ids` (fragments only) |
 | `info` | `--title`, `-d` description, `-s` synopsis, `-k` keywords, `--categories`, `-g` generate, `-f` format |
