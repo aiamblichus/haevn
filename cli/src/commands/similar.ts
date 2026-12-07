@@ -90,7 +90,7 @@ export function formatSimilarText(chatId: string, chats: SimilarChat[]): string 
     const id = pc.dim(safeText(chat.chatId).padEnd(36));
     const title = truncate(safeText(chat.title || "(untitled)"), 40).padEnd(41);
     const platform = formatPlatform(safeText(chat.platform)).padEnd(10);
-    const time = pc.dim(formatRelativeTime(chat.date).padStart(9));
+    const time = pc.dim((chat.dateLabel ?? formatRelativeTime(chat.date)).padStart(9));
     const categories =
       chat.categories.length > 0 ? `  ${pc.dim(safeText(chat.categories.join(", ")))}` : "";
     lines.push(`  ${score}  ${id}  ${title}  ${platform}  ${time}${categories}`);

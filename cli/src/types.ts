@@ -258,8 +258,13 @@ export interface SimilarChat {
   /** The metadata title when the chat has one, else the chat's own title. */
   title: string;
   platform: string;
-  /** When the chat was last synced, in milliseconds since the epoch. */
+  /**
+   * The chat's own date, in milliseconds since the epoch: when the provider last changed it, else
+   * when it was last synced.
+   */
   date: number;
+  /** For a chat that carries only a rough date: its label, shown in place of `date`. */
+  dateLabel?: string;
   categories: string[];
 }
 

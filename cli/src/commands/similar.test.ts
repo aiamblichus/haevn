@@ -173,6 +173,16 @@ describe("formatSimilarText", () => {
     expect(rows[0]).toContain("chat-near");
   });
 
+  it("shows a rough date's label in place of the relative time", () => {
+    const text = formatSimilarText("chat-1", [{ ...CHATS[1], dateLabel: "March 2024" }]).replace(
+      COLOUR,
+      "",
+    );
+
+    expect(text).toContain("March 2024");
+    expect(text).not.toContain("ago");
+  });
+
   it("falls back to a placeholder for a chat with no title", () => {
     const text = formatSimilarText("chat-1", [{ ...CHATS[1], title: "" }]).replace(COLOUR, "");
 
