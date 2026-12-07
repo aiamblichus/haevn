@@ -153,6 +153,19 @@ Notes:
 
 ---
 
+## Similar chats (`similar`)
+
+```bash
+haevn similar <chatId>
+haevn similar <chatId> --limit 25 --format json
+```
+
+The chats closest to one chat, closest first, by the embeddings stored for them. Embeddings are made from a chat's metadata, not its messages. Nothing is sent to an endpoint. Follow a result by running `similar` on its id; that is how to walk a cluster.
+
+A chat with no embedding is an error that says why. Only chats embedded by the same model and endpoint are compared. Not in a released CLI or extension up to v1.3.0.
+
+---
+
 ## Happy path 4 — Extract the exact thread
 
 ```bash
