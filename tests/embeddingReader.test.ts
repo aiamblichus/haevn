@@ -1,6 +1,9 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readEmbeddingVectors } from "../src/constellation/persistence/embeddingReader";
+import {
+  readEmbeddingVectors,
+  sameEmbeddingSpace,
+} from "../src/constellation/persistence/embeddingReader";
 import type { ChatEmbeddingRecord } from "../src/services/db";
 import { getDB } from "../src/services/db";
 
@@ -83,5 +86,39 @@ describe("readEmbeddingVectors (HVN-93)", () => {
 
     expect(vectors.map((v) => v.chatId)).toEqual(["a", "c"]);
     expect(Array.from(vectors[1].vector)).toEqual([5, 6]);
+  });
+
+  it("leaves out the rows the accept predicate refuses, before the dimensionality check (HVN-196)", async () => {
+    await getDB().chatEmbeddings.bulkPut([
+      embedding("a", [1, 2]),
+      embedding("b", [1, 2, 3]),
+      { ...embedding("c", [3, 4]), model: "other-model" },
+      embedding("d", [5, 6]),
+    ]);
+
+    const vectors = await readEmbeddingVectors(
+      getDB().chatEmbeddings,
+      200,
+      (row) => row.model === "test-embed" && row.vector.length === 2,
+    );
+
+    expect(vectors.map((v) => v.chatId)).toEqual(["a", "d"]);
+    expect(Array.from(vectors[1].vector)).toEqual([5, 6]);
+  });
+});
+
+describe("sameEmbeddingSpace (HVN-196)", () => {
+  const base = embedding("target", [1, 2]);
+
+  it("accepts a row with the same model, endpoint and dimension", () => {
+    expect(sameEmbeddingSpace(base, embedding("other", [3, 4]))).toBe(true);
+  });
+
+  it("refuses a row of another model, another endpoint or another dimension", () => {
+    expect(sameEmbeddingSpace(base, { ...embedding("x", [3, 4]), model: "new-model" })).toBe(false);
+    expect(sameEmbeddingSpace(base, { ...embedding("x", [3, 4]), endpointHash: "elsewhere" })).toBe(
+      false,
+    );
+    expect(sameEmbeddingSpace(base, embedding("x", [3, 4, 5]))).toBe(false);
   });
 });

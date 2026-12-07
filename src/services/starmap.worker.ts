@@ -1,5 +1,10 @@
+import { nearestNeighbours } from "../constellation/compute/nearestNeighbours";
 import { computeConstellationLayout } from "../constellation/compute/projectAndCluster";
-import { readEmbeddingVectors } from "../constellation/persistence/embeddingReader";
+import {
+  EMBEDDING_READ_BATCH,
+  readEmbeddingVectors,
+  sameEmbeddingSpace,
+} from "../constellation/persistence/embeddingReader";
 import type { StarmapWorkerMessage, StarmapWorkerResponse } from "../types/workerMessages";
 import { log } from "../utils/logger";
 import { getDB } from "./db";
@@ -13,6 +18,36 @@ self.onmessage = async (event: MessageEvent<StarmapWorkerMessage>) => {
         self.postMessage({
           type: "pong",
           requestId: msg.requestId,
+        } as StarmapWorkerResponse);
+        return;
+      }
+
+      case "findSimilar": {
+        // As for the layout, the vectors are read here and never cross a message (HVN-196). Only
+        // rows in the target's embedding space are read into the comparison.
+        const table = getDB().chatEmbeddings;
+        const target = await table.get(msg.chatId);
+        if (!target) {
+          self.postMessage({
+            type: "similarResult",
+            requestId: msg.requestId,
+            neighbours: null,
+          } as StarmapWorkerResponse);
+          return;
+        }
+        const vectors = await readEmbeddingVectors(table, EMBEDDING_READ_BATCH, (row) =>
+          sameEmbeddingSpace(target, row),
+        );
+        const neighbours = nearestNeighbours(
+          { chatId: target.chatId, vector: target.vector },
+          vectors,
+          msg.limit,
+          new Set(msg.excludeChatIds),
+        );
+        self.postMessage({
+          type: "similarResult",
+          requestId: msg.requestId,
+          neighbours,
         } as StarmapWorkerResponse);
         return;
       }

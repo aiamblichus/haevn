@@ -134,3 +134,96 @@ describe("starmap worker (HVN-27, HVN-93)", () => {
     expect(String(reply.error)).toContain("same dimensionality");
   });
 });
+
+describe("starmap worker, findSimilar (HVN-196)", () => {
+  it("answers the chats nearest to the target, closest first, and never the target", async () => {
+    await getDB().chatEmbeddings.bulkPut([
+      embedding("chat-target", [1, 0]),
+      embedding("chat-a", [1, 0.1]),
+      embedding("chat-b", [1, 0.5]),
+      embedding("chat-c", [0, 1]),
+      embedding("chat-d", [-1, 0]),
+    ]);
+    await loadWorker();
+
+    send({
+      type: "findSimilar",
+      requestId: "sim-1",
+      chatId: "chat-target",
+      limit: 3,
+      excludeChatIds: [],
+    });
+
+    const reply = await replyTo("sim-1");
+    expect(reply.type).toBe("similarResult");
+    expect((reply.neighbours as Array<{ chatId: string }>).map((n) => n.chatId)).toEqual([
+      "chat-a",
+      "chat-b",
+      "chat-c",
+    ]);
+  });
+
+  it("compares only rows of the target's model, endpoint and dimension, and does not throw on the rest", async () => {
+    await getDB().chatEmbeddings.bulkPut([
+      embedding("chat-target", [1, 0]),
+      embedding("same-space", [1, 0.2]),
+      { ...embedding("other-model", [1, 0]), model: "other-model" },
+      { ...embedding("other-endpoint", [1, 0]), endpointHash: "elsewhere" },
+      embedding("other-dimension", [1, 0, 0]),
+    ]);
+    await loadWorker();
+
+    send({
+      type: "findSimilar",
+      requestId: "sim-mixed",
+      chatId: "chat-target",
+      limit: 10,
+      excludeChatIds: [],
+    });
+
+    const reply = await replyTo("sim-mixed");
+    expect(reply.type).toBe("similarResult");
+    expect((reply.neighbours as Array<{ chatId: string }>).map((n) => n.chatId)).toEqual([
+      "same-space",
+    ]);
+  });
+
+  it("leaves the excluded chats out before the cut, so the limit is filled from the rest", async () => {
+    // Thirteen candidates; the three nearest are excluded, so ten remain for a limit of ten
+    await getDB().chatEmbeddings.bulkPut([
+      embedding("chat-target", [1, 0]),
+      ...Array.from({ length: 13 }, (_, i) => embedding(chatIdOf(i), [1, i / 10])),
+    ]);
+    await loadWorker();
+
+    send({
+      type: "findSimilar",
+      requestId: "sim-excluded",
+      chatId: "chat-target",
+      limit: 10,
+      excludeChatIds: [chatIdOf(0), chatIdOf(1), chatIdOf(2)],
+    });
+
+    const reply = await replyTo("sim-excluded");
+    const ids = (reply.neighbours as Array<{ chatId: string }>).map((n) => n.chatId);
+    expect(ids).toHaveLength(10);
+    expect(ids).toEqual(Array.from({ length: 10 }, (_, i) => chatIdOf(i + 3)));
+  });
+
+  it("answers null, not an empty list, for a chat with no stored embedding", async () => {
+    await seedEmbeddings(3);
+    await loadWorker();
+
+    send({
+      type: "findSimilar",
+      requestId: "sim-none",
+      chatId: "chat-missing",
+      limit: 5,
+      excludeChatIds: [],
+    });
+
+    const reply = await replyTo("sim-none");
+    expect(reply.type).toBe("similarResult");
+    expect(reply.neighbours).toBeNull();
+  });
+});
