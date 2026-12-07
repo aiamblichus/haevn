@@ -27,6 +27,7 @@ import type { OpenRouterRawExtraction } from "../providers/openrouter/model";
 import type { PiRawExtraction } from "../providers/pi/model";
 import type { ChatMetadataRecord, MetadataQueueRecord } from "../services/db";
 import type { MetadataAIConfig, StarmapConfig } from "../services/settingsService";
+import type { SimilarChatsErrorCode } from "../services/starmapService";
 import type { PlatformInfo } from "../utils/platform";
 import type { SearchIndexIncompleteStatus, SearchIndexRebuildStatus } from "./workerMessages";
 
@@ -354,7 +355,54 @@ export type BackgroundRequest =
   | { action: "getStarmapEmbeddingQueueStatus" }
   | { action: "rebuildAllStarmapEmbeddings" }
   | { action: "resetAllFailedEmbeddings" }
-  | { action: "getStarmapData" };
+  | { action: "getStarmapData" }
+  // Similar chats (HVN-196): nothing here calls an endpoint
+  | { action: "countEmbeddings" }
+  | { action: "findSimilarChats"; chatId: string; limit?: number };
+
+// ======================
+// Similar chats (HVN-196)
+// ======================
+
+/** The chat a similar-chats list is about: enough to name it in the trail. */
+export interface SimilarChatTarget {
+  id: string;
+  source: string;
+  /** The metadata title when there is one, else the chat's own title. */
+  title: string;
+}
+
+/** One row of the archive's similar-chats list: an archive row, with its closeness. */
+export interface SimilarChatListItem {
+  id: string;
+  source: string;
+  title: string;
+  metaTitle?: string;
+  sourceId?: string;
+  lastSyncedTimestamp?: number;
+  providerLastModifiedTimestamp?: number;
+  syncStatus?: Chat["syncStatus"];
+  /** Only what the row reads: the Open WebUI origin and the rough date, never a fragment's text. */
+  params?: Record<string, unknown>;
+  /** Cosine similarity to the chat asked about, from -1 to 1, higher is closer. */
+  score: number;
+}
+
+/**
+ * Why there is no list. The service's codes, plus INTERNAL for anything else. The code travels
+ * as a string: the error class does not survive `chrome.runtime` messaging.
+ */
+export type SimilarChatsRefusalCode = SimilarChatsErrorCode | "INTERNAL";
+
+export type FindSimilarChatsResponse =
+  | { success: true; chat: SimilarChatTarget; similar: SimilarChatListItem[] }
+  | {
+      success: false;
+      error: string;
+      errorCode: SimilarChatsRefusalCode;
+      /** The chat asked about, when it exists: the trail still names it. */
+      chat?: SimilarChatTarget;
+    };
 
 // ======================
 // Background Response Messages
@@ -418,6 +466,7 @@ export type BackgroundResponse =
       estimatedSize: number;
     }
   | { success: true; state: ImportJobState | null }
+  | FindSimilarChatsResponse
   // Resume prompt response (Spec 03.02)
   | {
       success: false;

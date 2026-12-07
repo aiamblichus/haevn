@@ -16,6 +16,7 @@ import * as metadataHandlers from "./metadataHandlers";
 import * as miscHandlers from "./miscHandlers";
 import * as searchHandlers from "./searchHandlers";
 import * as settingsHandlers from "./settingsHandlers";
+import * as similarHandlers from "./similarHandlers";
 import * as syncHandlers from "./syncHandlers";
 
 // Handler function type that accepts the full union and narrows internally
@@ -105,6 +106,8 @@ const handlers: Partial<Record<BackgroundRequest["action"], HandlerFunction>> = 
   resetAllFailedMetadata: metadataHandlers.handleResetAllFailedMetadata as HandlerFunction,
   rebuildAllMetadata: metadataHandlers.handleRebuildAllMetadata as HandlerFunction,
   getChatPreview: metadataHandlers.handleGetChatPreview as HandlerFunction,
+  countEmbeddings: similarHandlers.handleCountEmbeddings as HandlerFunction,
+  findSimilarChats: similarHandlers.handleFindSimilarChats as HandlerFunction,
 };
 
 export function handleMessage(
