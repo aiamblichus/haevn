@@ -1,5 +1,5 @@
 import { parseEntities } from "parse-entities";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent } from "../../../components/ui/card";
 import type { SimilarChatListItem } from "../../../types/messaging";
@@ -8,6 +8,7 @@ import { closenessOf, crumbsOf } from "../../similarWalk";
 import { ICONS, Icon } from "../../utils";
 import { ChatTableHeader } from "./ChatTableHeader";
 import { ChatTableRow } from "./ChatTableRow";
+import { Pagination } from "./Pagination";
 
 interface SimilarWalkViewProps {
   trail: string[];
@@ -74,7 +75,20 @@ export const SimilarWalkView = ({
     if (current) headingRef.current?.focus();
   }, [current]);
 
-  const isAllSelected = similar.length > 0 && similar.every((c) => selectedIds.has(c.id));
+  // Each chat's list starts at its first page. A list shortened by a delete keeps a page in range.
+  const [pageSize, setPageSize] = useState(25);
+  const [paging, setPaging] = useState({ chatId: current, page: 1 });
+  const lastPage = Math.max(1, Math.ceil(similar.length / pageSize));
+  const page = paging.chatId === current ? Math.min(paging.page, lastPage) : 1;
+  const shown = similar.slice((page - 1) * pageSize, page * pageSize);
+  const shownIds = shown.map((c) => c.id);
+  // As in the archive, a selection does not follow to another page
+  const turnTo = (next: number) => {
+    onToggleSelectMultiple(shownIds, false);
+    setPaging({ chatId: current, page: next });
+  };
+
+  const isAllSelected = shown.length > 0 && shown.every((c) => selectedIds.has(c.id));
   const top = similar.length > 0 ? similar[0].score : 0;
   const crumbs = useMemo(() => crumbsOf(trail.slice(0, -1)), [trail]);
 
@@ -211,21 +225,17 @@ export const SimilarWalkView = ({
             <div className="flex-shrink-0">
               <ChatTableHeader
                 isAllSelected={isAllSelected}
-                onSelectAll={(checked) =>
-                  onToggleSelectMultiple(
-                    similar.map((c) => c.id),
-                    checked,
-                  )
-                }
+                onSelectAll={(checked) => onToggleSelectMultiple(shownIds, checked)}
                 titleLabel="Closeness and title"
                 dateFromXl
               />
             </div>
             <ul
+              key={`${current}-${page}-${pageSize}`}
               aria-label={`Chats similar to ${currentTitle}`}
               className="flex-1 min-h-0 overflow-y-auto"
             >
-              {similar.map((chat) => {
+              {shown.map((chat) => {
                 const isOpenWebUI = (chat.source || "").includes("openwebui");
                 return (
                   <li key={chat.id}>
@@ -246,6 +256,18 @@ export const SimilarWalkView = ({
                 );
               })}
             </ul>
+            <div className="flex-shrink-0 p-2 border-t">
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={similar.length}
+                onPageChange={turnTo}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  turnTo(1);
+                }}
+              />
+            </div>
           </CardContent>
         </Card>
       )}
