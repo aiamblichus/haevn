@@ -397,6 +397,7 @@ export type ImportWorkerResponse = (
 // Starmap Worker Messages
 // ======================
 
+import type { ChatSimilarity } from "../constellation/compute/nearestNeighbours";
 import type {
   ConstellationBounds,
   ConstellationLayoutParams,
@@ -410,10 +411,23 @@ export type StarmapWorkerMessage =
       requestId: string;
       // No vectors: the worker reads them from IndexedDB itself (HVN-93)
       params: ConstellationLayoutParams;
+    }
+  | {
+      type: "findSimilar";
+      requestId: string;
+      /** The chat asked about; its stored vector is read in the worker too (HVN-196). */
+      chatId: string;
+      limit: number;
     };
 
 export type StarmapWorkerResponse =
   | { type: "pong"; requestId: string }
+  | {
+      type: "similarResult";
+      requestId: string;
+      /** Null when the chat has no stored embedding. */
+      neighbours: ChatSimilarity[] | null;
+    }
   | {
       type: "layoutResult";
       requestId: string;

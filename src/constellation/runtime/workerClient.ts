@@ -1,4 +1,5 @@
 import { sendWorkerRequest } from "../../utils/workerApi";
+import type { ChatSimilarity } from "../compute/nearestNeighbours";
 import type { ConstellationLayoutParams, ConstellationLayoutResult } from "../core/types";
 
 /**
@@ -28,4 +29,31 @@ export async function computeLayoutInWorker(args: {
     bounds: response.bounds,
     stats: response.stats,
   };
+}
+
+/**
+ * Ask the starmap worker for the chats nearest to one chat (HVN-196). The worker reads the stored
+ * vectors itself; the answer is the ids and scores, or null when the chat has no embedding.
+ */
+export async function findSimilarInWorker(args: {
+  chatId: string;
+  limit: number;
+}): Promise<ChatSimilarity[] | null> {
+  const requestId = `similar_${Date.now()}_${Math.random()}`;
+  const response = await sendWorkerRequest(
+    "starmap",
+    {
+      type: "findSimilar",
+      requestId,
+      chatId: args.chatId,
+      limit: args.limit,
+    },
+    { expectResponse: true },
+  );
+
+  if (!response || response.type !== "similarResult") {
+    throw new Error("Starmap worker did not return a similarity result");
+  }
+
+  return response.neighbours;
 }

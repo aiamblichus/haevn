@@ -220,6 +220,9 @@ haevn search "consciousness emergence poetry" -l 8 -c 180
 # Inspect branch structure (short refs shown by default)
 haevn branches <chatId>
 
+# The chats nearest to one, by their stored embeddings
+haevn similar <chatId> --limit 10
+
 # Fetch a specific branch by short ref
 haevn get <chatId> -m <messageRef>
 

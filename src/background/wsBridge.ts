@@ -61,6 +61,7 @@ import * as MetadataRepository from "../services/metadataRepository";
 import { generateOnRequest, setManualMetadata } from "../services/metadataService";
 import { SearchQueryError } from "../services/searchQuery";
 import { getCliSettings } from "../services/settingsService";
+import { findSimilarChats, type SimilarChat, SimilarChatsError } from "../services/starmapService";
 import { SyncService } from "../services/syncService";
 import type { AllProviderRawData } from "../types/messaging";
 import type {
@@ -120,6 +121,7 @@ type WsRequest =
   | { id: string; action: "getMetadata"; chatId: string }
   | { id: string; action: "setMetadata"; chatId: string; metadata: WsMetadataUpdate }
   | { id: string; action: "generateMetadata"; chatId: string }
+  | { id: string; action: "similar"; chatId: string; options?: WsSimilarOptions }
   | { id: string; action: "health"; options?: WsHealthOptions }
   | { id: string; action: "logs"; options?: WsLogsOptions }
   | { id: string; action: "backupInfo" }
@@ -164,6 +166,11 @@ interface WsGetOptions {
 
 interface WsBranchesOptions {
   includeMedia?: boolean;
+}
+
+interface WsSimilarOptions {
+  /** How many chats to answer, 1 or more (default 10). */
+  limit?: number;
 }
 
 type WsListMetadataKey = "description" | "synopsis" | "categories" | "keywords";
@@ -714,6 +721,8 @@ async function processRequest(req: WsRequest): Promise<WsResponse> {
         return await handleSetMetadata(id, req);
       case "generateMetadata":
         return await handleGenerateMetadata(id, req);
+      case "similar":
+        return await handleSimilar(id, req);
       case "health":
         return await handleHealth(id, req);
       case "logs":
@@ -1104,6 +1113,23 @@ async function handleGenerateMetadata(
 ): Promise<WsResponse> {
   const record = await generateOnRequest(req.chatId);
   return { id, success: true, data: record };
+}
+
+/** The same operation as the archive's similar-chats list (HVN-196): no endpoint is called. */
+async function handleSimilar(
+  id: string,
+  req: Extract<WsRequest, { action: "similar" }>,
+): Promise<WsResponse<SimilarChat[]>> {
+  if (!req.chatId) return { id, success: false, error: "chatId is required", code: "BAD_REQUEST" };
+  try {
+    const data = await findSimilarChats(req.chatId, req.options?.limit);
+    return { id, success: true, data };
+  } catch (err) {
+    if (err instanceof SimilarChatsError) {
+      return { id, success: false, error: err.message, code: err.code };
+    }
+    throw err;
+  }
 }
 
 /**

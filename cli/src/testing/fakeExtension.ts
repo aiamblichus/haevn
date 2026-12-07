@@ -1,5 +1,6 @@
 /**
- * A stand-in for the extension, for the tests of `haevn backup`, `haevn restore` and `haevn logs`: it
+ * A stand-in for the extension, for the tests of `haevn backup`, `haevn restore`, `haevn logs` and
+ * `haevn similar`: it
  * connects to a real daemon over a real WebSocket, answers the backup actions from an in-memory
  * archive, and sends each record or file to the daemon's pipe with a real HTTP request, as the
  * extension's `sendToPipe` does. The restore actions read the CLI's upload from the pipe, as
@@ -10,7 +11,7 @@
 import { randomBytes } from "node:crypto";
 import * as http from "node:http";
 import WebSocket from "ws";
-import type { LogEntry } from "../types.js";
+import type { LogEntry, SimilarChat } from "../types.js";
 
 export interface FakeMedia {
   name: string;
@@ -68,6 +69,8 @@ export interface FakeExtensionOptions {
   };
   /** The entries `logs` answers with, whole: the fake does not filter them or cut them to the limit. */
   logs?: LogEntry[];
+  /** The chats `similar` answers with, whole: the fake does not cut them to the limit (HVN-196). */
+  similar?: SimilarChat[];
 }
 
 export type Frame = { id: string; action: string; [field: string]: unknown };
@@ -91,6 +94,8 @@ export class FakeExtension {
   restoreEpoch: number | null;
   /** The options of every `logs` request, in the order they came. */
   readonly logRequests: Array<Record<string, unknown>> = [];
+  /** The chat and options of every `similar` request, in the order they came. */
+  readonly similarRequests: Array<{ chatId: unknown; options: Record<string, unknown> }> = [];
 
   constructor(
     private readonly port: number,
@@ -278,6 +283,13 @@ export class FakeExtension {
       case "logs":
         this.logRequests.push((frame.options as Record<string, unknown> | undefined) ?? {});
         this.reply(ws, frame, { success: true, data: this.options.logs ?? [] });
+        return;
+      case "similar":
+        this.similarRequests.push({
+          chatId: frame.chatId,
+          options: (frame.options as Record<string, unknown> | undefined) ?? {},
+        });
+        this.reply(ws, frame, { success: true, data: this.options.similar ?? [] });
         return;
       default:
         this.fail(ws, frame, "UNKNOWN_ACTION", "Unknown action");

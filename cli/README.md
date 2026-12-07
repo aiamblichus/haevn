@@ -200,6 +200,27 @@ Options:
 - `-f, --format <fmt>` - Output format (tree, json)
 - `--show-ids` - Include raw message IDs (tree always shows short refs)
 
+### `similar` - Chats nearest to one chat
+
+```bash
+haevn similar chat_abc123
+haevn similar chat_abc123 --limit 25 --format json
+```
+
+Each chat with an embedding is compared with the one you name, by the embedding stored for it. Embeddings are made from a chat's metadata (title, description, synopsis, categories, keywords), not from its messages. The list is ranked by cosine similarity, closest first. The chat you name and any soft-deleted chat are never listed, and the limit is filled from the rest.
+
+Nothing is sent to an endpoint: the answer is arithmetic on the vectors already stored, so it works with embeddings switched off in Settings. Only chats whose embedding came from the same model and endpoint as the chat you name are compared. After a change of embedding model, the older chats stay out of the list until the queue has made new ones, which it does by itself while embeddings are on, and the list can come back empty.
+
+A vector whose chat is soft-deleted or gone is never listed and takes no place in the limit.
+
+A chat with no embedding is an error that says why. It has no metadata yet. Or embeddings are not being made, because AI metadata generation, Starmap or embeddings generation is off in Settings, or the Embedding API URL or Embedding Model is not set. Or its embedding is not made yet, in which case the queue makes it by itself.
+
+Options:
+- `-l, --limit <n>` - Max chats to list (default: 10; a whole number, 1 or more)
+- `-f, --format <fmt>` - Output format (text, json)
+
+The JSON output names the chat asked about and lists the others, each with `chatId`, `score` (cosine similarity, from -1 to 1, higher is closer), `title` (the metadata title when there is one, else the chat's own), `platform`, `date` (the chat's own date, in milliseconds since the epoch: when the provider last changed it, else when it was last synced), `dateLabel` (only for a chat with a rough date, such as a year or a month; the text output shows it in place of the relative time) and `categories`.
+
 ### `info` - View or edit chat metadata
 
 ```bash

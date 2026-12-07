@@ -49,6 +49,7 @@ export type CliRequest =
   | { id: string; action: "getMetadata"; chatId: string }
   | { id: string; action: "setMetadata"; chatId: string; metadata: MetadataUpdate }
   | { id: string; action: "generateMetadata"; chatId: string }
+  | { id: string; action: "similar"; chatId: string; options?: SimilarOptions }
   | { id: string; action: "health"; options?: HealthOptions }
   | { id: string; action: "logs"; options?: LogsOptions }
   | { id: string; action: "backupInfo" }
@@ -242,6 +243,29 @@ export interface SearchOptions {
 export interface BranchesOptions {
   /** As for `get`: keep each binary item's `data`, where otherwise it is "[binary omitted]". */
   includeMedia?: boolean;
+}
+
+/** What `haevn similar` asks for: how many chats to list, 1 or more (default 10). */
+export interface SimilarOptions {
+  limit?: number;
+}
+
+/** One chat near the chat asked about, as `similar` answers it (HVN-196). */
+export interface SimilarChat {
+  chatId: string;
+  /** Cosine similarity to the chat asked about: from -1 to 1, higher is closer. */
+  score: number;
+  /** The metadata title when the chat has one, else the chat's own title. */
+  title: string;
+  platform: string;
+  /**
+   * The chat's own date, in milliseconds since the epoch: when the provider last changed it, else
+   * when it was last synced.
+   */
+  date: number;
+  /** For a chat that carries only a rough date: its label, shown in place of `date`. */
+  dateLabel?: string;
+  categories: string[];
 }
 
 export interface GetOptions {
