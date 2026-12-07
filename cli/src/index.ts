@@ -8,6 +8,7 @@
  *   haevn get chat_abc123 -m msg_xyz     # Get specific branch
  *   haevn list                           # List recent chats
  *   haevn branches chat_abc123           # Show tree structure
+ *   haevn similar chat_abc123 --limit 10 # The chats nearest to one, by their stored embeddings
  *   haevn export chat_abc123 -o out.json --format haevn_json
  *   haevn health                         # does each provider you are signed in to still sync?
  *   haevn logs -n 200 --level warn       # the extension's log, the newest entries (ids and sizes, no chat text)
@@ -30,6 +31,7 @@ import listCommand from "./commands/list";
 import logsCommand from "./commands/logs";
 import restoreCommand from "./commands/restore";
 import searchCommand from "./commands/search";
+import similarCommand from "./commands/similar";
 import { consola } from "./utils/output";
 
 const VERSION = packageJson.version;
@@ -53,6 +55,7 @@ const mainCommand = defineCommand({
     get: getCommand,
     list: listCommand,
     branches: branchesCommand,
+    similar: similarCommand,
     export: exportCommand,
     import: importCommand,
     info: infoCommand,
