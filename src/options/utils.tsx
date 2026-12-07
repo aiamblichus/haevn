@@ -142,6 +142,9 @@ export const ICONS = {
     '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6h-2v12h2V6zm6 0h-2v12h2V6z" />',
   settings:
     '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8.5A3.5 3.5 0 1 0 12 15.5A3.5 3.5 0 1 0 12 8.5z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h0A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v0a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z" />',
+  // A chat and its nearest neighbours (HVN-196)
+  similar:
+    '<circle cx="12" cy="12" r="2.5" stroke-width="2" /><circle cx="5" cy="5.5" r="1.5" stroke-width="2" /><circle cx="19" cy="7" r="1.5" stroke-width="2" /><circle cx="15.5" cy="19" r="1.5" stroke-width="2" /><path stroke-linecap="round" stroke-width="2" d="M10.2 10.3L6.1 6.6M14.2 10.9l3.6-2.9M13 14.3l1.8 3.3" />',
   refresh:
     '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5M20 9a8 8 0 0 0-14.9-2M4 15a8 8 0 0 0 14.9 2" />',
 };

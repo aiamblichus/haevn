@@ -19,6 +19,8 @@ interface SearchResultGroupProps {
   onOpenProvider: (chatId: string) => void;
   onExport: (chatId: string) => void;
   onMetadata: (chatId: string) => void;
+  /** Similar Chats (HVN-196): given only when the archive holds an embedding. */
+  onSimilar?: (chatId: string) => void;
   canOpenProvider?: boolean;
 }
 
@@ -31,6 +33,7 @@ export const SearchResultGroup = ({
   onOpenProvider,
   onExport,
   onMetadata,
+  onSimilar,
   canOpenProvider = true,
 }: SearchResultGroupProps) => {
   // An import-only chat has no provider to open (HVN-111): the registry says which these are.
@@ -89,6 +92,16 @@ export const SearchResultGroup = ({
           >
             <Icon icon={ICONS.open_viewer} />
           </button>
+          {onSimilar && (
+            <button
+              className="p-1 hover:bg-haevn-purple/20 rounded-md transition-colors"
+              title="Similar Chats"
+              data-similar-for={group.chatId}
+              onClick={() => onSimilar(group.chatId)}
+            >
+              <Icon icon={ICONS.similar} />
+            </button>
+          )}
           <button
             className="p-1 hover:bg-haevn-purple/20 rounded-md transition-colors"
             title="Edit Metadata"

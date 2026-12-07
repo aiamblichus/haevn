@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FixedSizeList as List } from "react-window";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent } from "../../../components/ui/card";
-import { Checkbox } from "../../../components/ui/checkbox";
 import { Input } from "../../../components/ui/input";
 import {
   Select,
@@ -11,13 +10,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../../components/ui/select";
-import { Table, TableHead, TableHeader, TableRow } from "../../../components/ui/table";
 import type {
   SearchIndexIncompleteStatus,
   SearchIndexRebuildStatus,
 } from "../../../types/workerMessages";
 import type { ChatMeta, SearchResult, SortDirection, SortKey } from "../../types";
 import { ICONS, Icon } from "../../utils";
+import { ChatTableHeader } from "./ChatTableHeader";
 import { ChatTableRow } from "./ChatTableRow";
 import { Pagination } from "./Pagination";
 import { SearchResultGroup } from "./SearchResultGroup";
@@ -68,7 +67,57 @@ interface ArchiveViewProps {
   expandedChats?: Set<string>;
   loadingExpandedChats?: Set<string>;
   onExpandChat?: (chatId: string) => void | Promise<void>;
+  /** Offer Similar Chats on each row: the archive holds at least one embedding (HVN-196). */
+  showSimilar: boolean;
 }
+
+interface ArchiveRowData {
+  displayedChats: ChatMeta[];
+  selectedIds: Set<string>;
+  openableById: Record<string, boolean>;
+  onToggleSelect: (id: string, checked: boolean) => void;
+  onTableAction: (action: string, id: string) => void;
+  showSimilar: boolean;
+}
+
+/**
+ * One row of the virtualized table. It is defined once, outside ArchiveView, and reads its data
+ * from react-window's itemData: a component made inside the render was a new type on every render,
+ * so each re-render remounted every row and dropped keyboard focus to the page (HVN-196).
+ */
+const ArchiveRow = ({
+  index,
+  style,
+  data,
+}: {
+  index: number;
+  style: React.CSSProperties;
+  data: ArchiveRowData;
+}) => {
+  const chat = data.displayedChats[index];
+  if (!chat) {
+    // Return empty div instead of null for react-window compatibility
+    return <div style={style} />;
+  }
+
+  const isOpenWebUI = (chat.source || "").includes("openwebui");
+  const canOpenProvider = isOpenWebUI
+    ? !!chat.params?.openwebui_origin || !!data.openableById[chat.id]
+    : true;
+
+  return (
+    <div style={style}>
+      <ChatTableRow
+        chat={chat}
+        isSelected={data.selectedIds.has(chat.id)}
+        onToggleSelect={data.onToggleSelect}
+        onAction={data.onTableAction}
+        canOpenProvider={canOpenProvider}
+        showSimilar={data.showSimilar}
+      />
+    </div>
+  );
+};
 
 /** What an empty search shows: "No results.", or why the search did not look. */
 const NoSearchResults = ({ rebuild }: { rebuild: SearchIndexRebuildStatus | null }) =>
@@ -147,6 +196,7 @@ export const ArchiveView = ({
   expandedChats = new Set(),
   loadingExpandedChats = new Set(),
   onExpandChat,
+  showSimilar,
 }: ArchiveViewProps) => {
   // No client-side filtering/sorting needed - data comes pre-filtered and sorted from DB
   const isAllSelected = useMemo(() => {
@@ -240,31 +290,17 @@ export const ArchiveView = ({
     return { searchPagedGroups: slice, searchTotalGroups: total };
   }, [searchResults, searchPage, searchPageSize]);
 
-  // Row component for virtualized list
-  const Row = ({ index, style }: { index: number; style: React.CSSProperties }) => {
-    const chat = displayedChats[index];
-    if (!chat) {
-      // Return empty div instead of null for react-window compatibility
-      return <div style={style} />;
-    }
-
-    const isOpenWebUI = (chat.source || "").includes("openwebui");
-    const canOpenProvider = isOpenWebUI
-      ? !!chat.params?.openwebui_origin || !!openableById[chat.id]
-      : true;
-
-    return (
-      <div style={style}>
-        <ChatTableRow
-          chat={chat}
-          isSelected={selectedIds.has(chat.id)}
-          onToggleSelect={onToggleSelect}
-          onAction={onTableAction}
-          canOpenProvider={canOpenProvider}
-        />
-      </div>
-    );
-  };
+  const rowData = useMemo<ArchiveRowData>(
+    () => ({
+      displayedChats,
+      selectedIds,
+      openableById,
+      onToggleSelect,
+      onTableAction,
+      showSimilar,
+    }),
+    [displayedChats, selectedIds, openableById, onToggleSelect, onTableAction, showSimilar],
+  );
 
   return (
     <div className="flex flex-col h-full">
@@ -274,6 +310,8 @@ export const ArchiveView = ({
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
           <div className="flex-1 relative">
             <Input
+              id="archiveSearch"
+              aria-label="Search conversations"
               value={searchQuery}
               onChange={(e) => setSearchQuery((e.target as HTMLInputElement).value)}
               placeholder="Search conversations…"
@@ -439,6 +477,9 @@ export const ArchiveView = ({
                         onOpenProvider={(id) => onOpenChatInProvider(id)}
                         onExport={(id) => onOpenExportModal([id])}
                         onMetadata={(id) => onSearchResultAction("metadata", id)}
+                        onSimilar={
+                          showSimilar ? (id) => onSearchResultAction("similar", id) : undefined
+                        }
                         canOpenProvider={
                           (g.source || "").includes("openwebui")
                             ? !!g.params?.openwebui_origin || !!openableById[g.chatId]
@@ -476,26 +517,7 @@ export const ArchiveView = ({
           <CardContent className="p-0 flex-1 flex flex-col min-h-0">
             <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
               <div className="flex-shrink-0">
-                <Table className="[table-layout:fixed]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-12 flex-shrink-0 h-8 py-1 px-2">
-                        <Checkbox
-                          checked={isAllSelected}
-                          onCheckedChange={(checked) => handleSelectAll(checked === true)}
-                        />
-                      </TableHead>
-                      <TableHead className="hidden sm:table-cell w-32 sm:w-40 flex-shrink-0 h-8 py-1 px-2">
-                        Platform
-                      </TableHead>
-                      <TableHead className="h-8 py-1 px-2 min-w-0 flex-1">Title</TableHead>
-                      <TableHead className="w-56 flex-shrink-0 whitespace-nowrap h-8 py-1 px-2">
-                        Last Modified
-                      </TableHead>
-                      <TableHead className="w-72 flex-shrink-0 h-8 py-1 px-2">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                </Table>
+                <ChatTableHeader isAllSelected={isAllSelected} onSelectAll={handleSelectAll} />
               </div>
               <div ref={tableContainerRef} className="flex-1 min-h-0 w-full">
                 <List
@@ -503,8 +525,9 @@ export const ArchiveView = ({
                   itemCount={displayedChats.length}
                   itemSize={48}
                   width="100%"
+                  itemData={rowData}
                 >
-                  {Row}
+                  {ArchiveRow}
                 </List>
               </div>
               <div className="flex-shrink-0 p-2 border-t">

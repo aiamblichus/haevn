@@ -27,6 +27,7 @@ import type {
   VideoResponsePart,
   VideoUrl,
 } from "../model/haevn_model";
+import { walkHash } from "../options/similarWalk";
 import type { BackgroundRequest } from "../types/messaging";
 import { escapeHtml } from "../utils/html";
 import { logNoResponse } from "../utils/noResponse";
@@ -260,6 +261,25 @@ const CheckIcon = () => (
   </svg>
 );
 
+const SimilarIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    className="w-4 h-4"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="2.5" />
+    <circle cx="5" cy="5.5" r="1.5" />
+    <circle cx="19" cy="7" r="1.5" />
+    <circle cx="15.5" cy="19" r="1.5" />
+    <path d="M10.2 10.3L6.1 6.6M14.2 10.9l3.6-2.9M13 14.3l1.8 3.3" />
+  </svg>
+);
+
 import { ExportModal } from "../components/ExportModal";
 
 export const Header = ({
@@ -269,6 +289,7 @@ export const Header = ({
   onMarkdownToggle,
   onCopy,
   onOpenExport,
+  showSimilar = false,
 }: {
   chat: Chat;
   displayTitle?: string;
@@ -276,6 +297,8 @@ export const Header = ({
   onMarkdownToggle: (enabled: boolean) => void;
   onCopy: () => Promise<void>;
   onOpenExport: () => void;
+  /** Link to this chat's similar chats in the archive (HVN-196): once any embedding exists. */
+  showSimilar?: boolean;
 }) => {
   const [copied, setCopied] = useState(false);
   const href = buildChatUrl(chat.source, chat.sourceId);
@@ -366,6 +389,19 @@ export const Header = ({
             <DownloadIcon />
             <span className="hidden sm:inline">EXPORT</span>
           </button>
+
+          {showSimilar && chat.id ? (
+            // The archive in this tab, showing the chats nearest to this one; Back returns here
+            <a
+              className="px-3 py-1.5 border-2 border-[hsl(var(--border))] bg-[hsl(var(--card))] hover:border-[hsl(var(--primary))] hover:shadow-[0_0_8px_hsl(var(--primary)/0.3)] text-xs text-[hsl(var(--foreground))] font-bold uppercase tracking-wider transition-all flex items-center gap-2"
+              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+              href={chrome.runtime.getURL(`options.html${walkHash([chat.id])}`)}
+              title="Chats similar to this one, in the archive"
+            >
+              <SimilarIcon />
+              <span className="hidden sm:inline">SIMILAR</span>
+            </a>
+          ) : null}
 
           <button
             type="button"
@@ -1262,6 +1298,7 @@ const App = () => {
   const params = useMemo(() => parseParams(location.search), []);
   const [chat, setChat] = useState<Chat | null>(null);
   const [metadataTitle, setMetadataTitle] = useState<string | null>(null);
+  const [hasEmbeddings, setHasEmbeddings] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visibleIndex, setVisibleIndex] = useState<Map<string, number>>(new Map());
   const [selectedRootIndex, setSelectedRootIndex] = useState<number>(0);
@@ -1378,6 +1415,12 @@ const App = () => {
         }
         const c = resp.data as Chat;
         setChat(c);
+
+        // Similar is offered once the archive holds any embedding (HVN-196); a count, nothing sent
+        chrome.runtime
+          .sendMessage({ action: "countEmbeddings" } as BackgroundRequest)
+          .then((r) => setHasEmbeddings(!!r?.success && typeof r.count === "number" && r.count > 0))
+          .catch(() => {});
 
         // Resolve metadata title for header display (if available)
         try {
@@ -1565,6 +1608,7 @@ const App = () => {
         onMarkdownToggle={handleMarkdownToggle}
         onCopy={handleCopyMarkdown}
         onOpenExport={() => setIsExportOpen(true)}
+        showSimilar={hasEmbeddings}
       />
       <main className="max-w-5xl mx-auto p-6">
         {chat.system ? (

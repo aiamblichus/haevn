@@ -14,7 +14,29 @@ interface ChatTableRowProps {
   onToggleSelect: (id: string, checked: boolean) => void;
   onAction: (action: string, id: string) => void;
   canOpenProvider?: boolean;
+  /** Offer Similar Chats (HVN-196): only when the archive holds an embedding. */
+  showSimilar?: boolean;
+  /** In a similar-chats list: the cosine to the chat asked about, and the bar's length (0 to 1). */
+  closeness?: { score: number; fraction: number };
 }
+
+/** A number to `digits` places, without the "-0.00" that toFixed gives a tiny negative. */
+const fixed = (n: number, digits: number) => n.toFixed(digits).replace(/^-(0\.0*)$/, "$1");
+
+/** A short bar for how close a neighbour is, against the closest one in the list (HVN-196). */
+const ClosenessBar = ({ score, fraction }: { score: number; fraction: number }) => (
+  <span
+    role="img"
+    aria-label={`Closeness ${fixed(score, 2)}`}
+    title={`Cosine similarity ${fixed(score, 3)}. The bar is measured against the closest chat in this list.`}
+    className="mr-3 h-2 w-12 flex-shrink-0 overflow-hidden rounded-full bg-muted"
+  >
+    <span
+      className="block h-full rounded-full bg-primary"
+      style={{ width: `${Math.round(fraction * 100)}%` }}
+    />
+  </span>
+);
 
 export const ChatTableRow = ({
   chat,
@@ -22,6 +44,8 @@ export const ChatTableRow = ({
   onToggleSelect,
   onAction,
   canOpenProvider = true,
+  showSimilar = false,
+  closeness,
 }: ChatTableRowProps) => {
   const handleAction = (e: React.MouseEvent, action: string) => {
     e.stopPropagation();
@@ -56,6 +80,7 @@ export const ChatTableRow = ({
 
       {/* Title column - flexible to take remaining space */}
       <div className="flex-1 min-w-0 py-1 px-2 flex items-center">
+        {closeness && <ClosenessBar score={closeness.score} fraction={closeness.fraction} />}
         <ChatPreviewPopover chat={chat}>
           <div
             className="font-semibold truncate cursor-pointer hover:underline w-full"
@@ -66,16 +91,23 @@ export const ChatTableRow = ({
         </ChatPreviewPopover>
       </div>
 
-      {/* Last Modified column */}
-      <div className="text-sm text-muted-foreground w-56 flex-shrink-0 whitespace-nowrap py-1 px-2 flex items-center">
+      {/* Last Modified column. A similar-chats list shows it from 1280px only: below that its
+          width was the title's, and there the title is what tells the neighbours apart (HVN-194). */}
+      <div
+        className={`text-sm text-muted-foreground w-56 flex-shrink-0 whitespace-nowrap py-1 px-2 items-center ${closeness ? "hidden xl:flex" : "flex"}`}
+      >
         {formatChatDate(chat)}
       </div>
 
       {/* Actions column. Six 40px buttons with their gaps and padding need 276px; w-72 (288px) holds
           them. A narrower cell clipped Delete and scrolled the list sideways when it took focus
-          (HVN-193). The header's Actions cell in ArchiveView.tsx is the same width. */}
+          (HVN-193). The header's Actions cell in ChatTableHeader.tsx is the same width. With
+          Similar, seven 36px buttons and 2px gaps need 280px: the cell keeps its width, so the
+          title keeps its room (HVN-194). */}
       <div className="w-72 flex-shrink-0 py-1 px-2 flex items-center">
-        <div className="flex items-center gap-1 text-muted-foreground">
+        <div
+          className={`flex items-center text-muted-foreground ${showSimilar ? "gap-0.5 [&>button]:h-9 [&>button]:w-9" : "gap-1"}`}
+        >
           {canSync && (
             <Button
               variant="ghost"
@@ -104,6 +136,17 @@ export const ChatTableRow = ({
           >
             <Icon icon={ICONS.open_viewer} />
           </Button>
+          {showSimilar && (
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Similar Chats"
+              data-similar-for={chat.id}
+              onClick={(e) => handleAction(e, "similar")}
+            >
+              <Icon icon={ICONS.similar} />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"

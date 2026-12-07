@@ -18,6 +18,7 @@ import { logNoResponse } from "../utils/noResponse";
 import "./debug";
 import { ExportModal } from "../components/ExportModal";
 import { ArchiveView } from "./components/ArchiveView/ArchiveView";
+import { SimilarWalkView } from "./components/ArchiveView/SimilarWalkView";
 import { GalleryView } from "./components/GalleryView/GalleryView";
 import { Header } from "./components/Layout/Header";
 import { Sidebar } from "./components/Layout/Sidebar";
@@ -30,6 +31,7 @@ import { StarmapView } from "./components/StarmapView/StarmapView";
 import { UndoToast } from "./components/UndoToast";
 import { StatusContext } from "./context/StatusContext";
 import { useApi } from "./hooks/useApi";
+import { useSimilarWalk } from "./hooks/useSimilarWalk";
 import { SettingsView } from "./settings";
 import type {
   ChatMeta,
@@ -121,6 +123,25 @@ const App = () => {
 
   // Passed in: App sits above StatusContext.Provider, so the context would give the no-op default
   const { syncChatById, openChatInProvider, openChatInViewer, exportChatById } = useApi(setStatus);
+
+  // Similar chats (HVN-196): the walk lives in the URL hash; Similar is offered only once the
+  // archive holds an embedding, so an archive without them looks as it did
+  const walk = useSimilarWalk();
+  const walkCurrent = walk.trail[walk.trail.length - 1];
+  const [hasEmbeddings, setHasEmbeddings] = useState(false);
+  useEffect(() => {
+    if (activeView !== "archive") return;
+    chrome.runtime
+      .sendMessage({ action: "countEmbeddings" } as BackgroundRequest)
+      .then((resp) => setHasEmbeddings(!!resp?.success && "count" in resp && resp.count > 0))
+      .catch(() => {});
+  }, [activeView]);
+  // A selection belongs to the list it was made in: Delete Selected must never reach rows that
+  // are not on screen
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clears on each step of the walk
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [walkCurrent]);
 
   // Load configured categories for the category filter
   useEffect(() => {
@@ -652,10 +673,11 @@ const App = () => {
       const resp = (await chrome.runtime.sendMessage(request)) as BackgroundResponse;
       if (resp?.success) {
         setUndoBatch({ chatIds, expiresAt: sentAt + SOFT_DELETE_GRACE_MS });
+        walk.removeChats(chatIds);
       }
       loadChats();
     },
-    [loadChats],
+    [loadChats, walk.removeChats],
   );
 
   const undoDelete = useCallback(async () => {
@@ -677,10 +699,11 @@ const App = () => {
       const restored = resp.chatIds.length;
       setStatus(`Restored ${restored} ${restored === 1 ? "chat" : "chats"}.`, "ok");
       setSearchRerunKey((key) => key + 1);
+      walk.rerun();
     } else {
       setStatus("The undo window has closed.", "warn");
     }
-  }, [undoBatch, setStatus, loadChats]);
+  }, [undoBatch, setStatus, loadChats, walk.rerun]);
 
   const dismissUndo = useCallback(() => setUndoBatch(null), []);
 
@@ -707,9 +730,13 @@ const App = () => {
         case "metadata":
           setMetadataModalChatId(id);
           break;
+        case "similar":
+          walk.step(id);
+          break;
       }
     },
     [
+      walk.step,
       syncChatById,
       openChatInProvider,
       openChatInViewer,
@@ -743,9 +770,12 @@ const App = () => {
         case "metadata":
           setMetadataModalChatId(chatId);
           break;
+        case "similar":
+          walk.step(chatId);
+          break;
       }
     },
-    [openChatInViewer, searchQuery, openExportModal],
+    [openChatInViewer, searchQuery, openExportModal, walk.step],
   );
 
   const handleExpandChat = useCallback(
@@ -941,6 +971,31 @@ const App = () => {
               <ManifestoView />
             ) : activeView === "starmap" ? (
               <StarmapView onOpenChatInViewer={openChatInViewer} />
+            ) : walk.trail.length > 0 ? (
+              <SimilarWalkView
+                trail={walk.trail}
+                titles={walk.titles}
+                state={walk.state}
+                searchQuery={searchQuery}
+                selectedIds={selectedIds}
+                openableById={openableById}
+                onGoTo={walk.goTo}
+                onClose={walk.close}
+                onTableAction={handleTableAction}
+                onToggleSelect={handleToggleSelect}
+                onToggleSelectMultiple={handleToggleSelectMultiple}
+                onExportSelected={handleExportSelected}
+                onExportList={(ids, title) =>
+                  openExportModal(
+                    ids,
+                    `Only the ${ids.length} ${ids.length === 1 ? "chat" : "chats"} similar to “${title}” are exported, not the whole archive.`,
+                  )
+                }
+                onDeleteSelected={handleDeleteSelected}
+                onEditMetadata={setMetadataModalChatId}
+                onOpenSettings={() => setActiveView("settings")}
+                onRetry={walk.rerun}
+              />
             ) : (
               <ArchiveView
                 displayedChats={displayedChats}
@@ -991,6 +1046,7 @@ const App = () => {
                 expandedChats={expandedChats}
                 loadingExpandedChats={loadingExpandedChats}
                 onExpandChat={handleExpandChat}
+                showSimilar={hasEmbeddings}
               />
             )}
           </main>
@@ -1048,6 +1104,7 @@ const App = () => {
             displayedChats.find((c) => c.id === metadataModalChatId)?.title ||
             searchResults?.find((r) => r.chatId === metadataModalChatId)?.metaTitle ||
             searchResults?.find((r) => r.chatId === metadataModalChatId)?.chatTitle ||
+            walk.titles[metadataModalChatId] ||
             ""
           }
           open={!!metadataModalChatId}
@@ -1056,6 +1113,8 @@ const App = () => {
             setDisplayedChats((prev) =>
               prev.map((c) => (c.id === chatId ? { ...c, metaTitle: metaTitle || undefined } : c)),
             );
+            // A walk asks again: the titles change, and a chat given metadata may now be queued
+            if (walk.trail.length > 0) walk.rerun();
           }}
         />
       )}
