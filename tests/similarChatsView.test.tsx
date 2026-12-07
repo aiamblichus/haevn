@@ -148,3 +148,19 @@ describe("the similar-chats view", () => {
     expect(fromSearch).toContain("Back to search");
   });
 });
+
+describe("a long list of neighbours", () => {
+  it("shows the first page of 25 and says how many there are", () => {
+    const similar = Array.from({ length: 60 }, (_, i) => ({
+      id: `n${i}`,
+      source: "claude",
+      title: `Neighbour ${i}`,
+      score: 0.9 - i / 100,
+    }));
+    const markup = walkMarkup({ status: "ready", chatId: "t", chat, similar });
+    expect(markup.match(/<li><div/g)).toHaveLength(25);
+    expect(markup).toContain("Neighbour 24<");
+    expect(markup).not.toContain("Neighbour 25<");
+    expect(markup.replaceAll("<!-- -->", "")).toContain("1-25 of 60");
+  });
+});

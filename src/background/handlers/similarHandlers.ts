@@ -10,8 +10,8 @@ import type {
 } from "../../types/messaging";
 import { log } from "../../utils/logger";
 
-/** How many neighbours the archive lists: a screen's worth, and cheap to rank (HVN-196). */
-export const SIMILAR_LIST_LIMIT = 20;
+/** How many neighbours the archive lists, in pages; ranking them all is cheap (HVN-196). */
+export const SIMILAR_LIST_LIMIT = 100;
 
 /** Whether the archive holds any embedding: the archive and the viewer offer Similar only then. */
 export async function handleCountEmbeddings(
