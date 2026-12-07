@@ -946,7 +946,17 @@ const App = () => {
   return (
     <StatusContext.Provider value={{ text: statusText, color: statusColor, setStatus }}>
       <div className="flex h-screen bg-background">
-        <Sidebar activeView={activeView} setActiveView={setActiveView} />
+        <Sidebar
+          activeView={activeView}
+          setActiveView={(view) => {
+            // ARCHIVE while a walk is showing leaves it. Coming back from another view, say
+            // Settings after a refusal, keeps the walk (HVN-196).
+            if (view === "archive" && activeView === "archive" && walk.trail.length > 0) {
+              walk.close();
+            }
+            setActiveView(view);
+          }}
+        />
         <div className="flex-1 ml-64 flex flex-col">
           <Header activeView={activeView} />
 
