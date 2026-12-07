@@ -418,8 +418,6 @@ export type StarmapWorkerMessage =
       /** The chat asked about; its stored vector is read in the worker too (HVN-196). */
       chatId: string;
       limit: number;
-      /** Left out before the cut, so `limit` is filled from the chats that may be shown. */
-      excludeChatIds: string[];
     };
 
 export type StarmapWorkerResponse =

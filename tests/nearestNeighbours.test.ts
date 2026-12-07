@@ -46,19 +46,6 @@ describe("nearestNeighbours (HVN-196)", () => {
     expect(result.map((n) => n.chatId)).toEqual(["other"]);
   });
 
-  it("leaves the excluded ids out before the cut, so k is filled from the rest", () => {
-    const candidates = [
-      vec("deleted-1", [1, 0]),
-      vec("deleted-2", [1, 0.01]),
-      vec("live-1", [1, 0.2]),
-      vec("live-2", [1, 0.4]),
-    ];
-
-    const result = nearestNeighbours(target, candidates, 2, new Set(["deleted-1", "deleted-2"]));
-
-    expect(result.map((n) => n.chatId)).toEqual(["live-1", "live-2"]);
-  });
-
   it("compares only vectors of the target's dimensionality", () => {
     const result = nearestNeighbours(target, [vec("three", [1, 0, 0]), vec("two", [0.9, 0.1])], 10);
 

@@ -38,7 +38,6 @@ export async function computeLayoutInWorker(args: {
 export async function findSimilarInWorker(args: {
   chatId: string;
   limit: number;
-  excludeChatIds: string[];
 }): Promise<ChatSimilarity[] | null> {
   const requestId = `similar_${Date.now()}_${Math.random()}`;
   const response = await sendWorkerRequest(
@@ -48,9 +47,8 @@ export async function findSimilarInWorker(args: {
       requestId,
       chatId: args.chatId,
       limit: args.limit,
-      excludeChatIds: args.excludeChatIds,
     },
-    { expectResponse: true, timeout: 60000 },
+    { expectResponse: true },
   );
 
   if (!response || response.type !== "similarResult") {

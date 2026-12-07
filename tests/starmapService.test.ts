@@ -7,7 +7,7 @@ import {
 import type { Chat } from "../src/model/haevn_model";
 import type { ChatEmbeddingRecord } from "../src/services/db";
 import { getDB } from "../src/services/db";
-import { setStarmapConfig } from "../src/services/settingsService";
+import { setMetadataAIConfig, setStarmapConfig } from "../src/services/settingsService";
 import {
   computeStarmapLayoutFromEmbeddings,
   findSimilarChats,
@@ -131,13 +131,22 @@ function buildChat(id: string, overrides: Partial<Chat> = {}): Chat {
   };
 }
 
+/** The Starmap settings and AI metadata switch under which the embedding queue makes embeddings. */
+const WORKING_QUEUE = {
+  enabled: true,
+  embeddingsEnabled: true,
+  embeddingUrl: "http://localhost:11434/v1",
+  embeddingModel: "nomic-embed-text",
+};
+
 describe("findSimilarChats (HVN-196)", () => {
   beforeEach(async () => {
     const db = getDB();
     await Promise.all([db.chats.clear(), db.chatMetadata.clear()]);
     vi.mocked(findSimilarInWorker).mockReset();
     vi.mocked(findSimilarInWorker).mockResolvedValue([]);
-    await setStarmapConfig({ embeddingsEnabled: false });
+    await setMetadataAIConfig({ enabled: false });
+    await setStarmapConfig({ ...WORKING_QUEUE, embeddingsEnabled: false });
   });
 
   afterEach(() => {
@@ -187,16 +196,42 @@ describe("findSimilarChats (HVN-196)", () => {
     ]);
   });
 
-  it("asks the worker for the limit, with the soft-deleted chats left out before the cut", async () => {
+  it("asks the worker for the chat and the limit; the worker leaves the soft-deleted chats out", async () => {
     await getDB().chats.bulkPut([buildChat("chat-t"), buildChat("chat-gone", { deleted: 1 })]);
 
     await findSimilarChats("chat-t", 4);
 
-    expect(findSimilarInWorker).toHaveBeenCalledWith({
-      chatId: "chat-t",
-      limit: 4,
-      excludeChatIds: ["chat-gone"],
-    });
+    expect(findSimilarInWorker).toHaveBeenCalledWith({ chatId: "chat-t", limit: 4 });
+  });
+
+  it("dates a chat by the provider's last change, else by its last sync, and carries a rough label", async () => {
+    await getDB().chats.bulkPut([
+      buildChat("chat-t"),
+      buildChat("chat-changed", { providerLastModifiedTimestamp: 5000, lastSyncedTimestamp: 9000 }),
+      buildChat("chat-rough", {
+        lastSyncedTimestamp: 7000,
+        params: {
+          roughDate: {
+            text: "2024",
+            precision: "year",
+            approximate: false,
+            from: Date.UTC(2024, 0, 1),
+            to: Date.UTC(2025, 0, 1),
+          },
+        },
+      }),
+    ]);
+    vi.mocked(findSimilarInWorker).mockResolvedValue([
+      { chatId: "chat-changed", score: 0.9 },
+      { chatId: "chat-rough", score: 0.5 },
+    ]);
+
+    const similar = await findSimilarChats("chat-t", 10);
+
+    expect(similar[0]).toMatchObject({ chatId: "chat-changed", date: 5000 });
+    expect(similar[0]).not.toHaveProperty("dateLabel");
+    expect(similar[1]).toMatchObject({ chatId: "chat-rough", date: 7000 });
+    expect(similar[1].dateLabel).toContain("2024");
   });
 
   it("defaults to 10 chats", async () => {
@@ -263,12 +298,35 @@ describe("findSimilarChats (HVN-196)", () => {
       code: "NO_METADATA",
     });
 
-    await expect(findSimilarChats("chat-switched-off")).rejects.toMatchObject({
-      code: "EMBEDDINGS_OFF",
-    });
-
-    await setStarmapConfig({ embeddingsEnabled: true });
+    // With the queue able to run, a chat that has metadata but no embedding is waiting for it
+    await setMetadataAIConfig({ enabled: true });
+    await setStarmapConfig(WORKING_QUEUE);
     await expect(findSimilarChats("chat-not-yet")).rejects.toMatchObject({ code: "NO_EMBEDDING" });
+  });
+
+  it.each([
+    ["AI metadata generation off", { metadata: { enabled: false }, starmap: {} }],
+    ["Starmap off, embeddings still true", { metadata: {}, starmap: { enabled: false } }],
+    ["embeddings generation off", { metadata: {}, starmap: { embeddingsEnabled: false } }],
+    ["no Embedding API URL", { metadata: {}, starmap: { embeddingUrl: "" } }],
+    ["no Embedding Model", { metadata: {}, starmap: { embeddingModel: "  " } }],
+  ])("says embeddings are not being made when %s", async (_label, settings) => {
+    await getDB().chats.bulkPut([buildChat("chat-meta")]);
+    await getDB().chatMetadata.put({
+      chatId: "chat-meta",
+      title: "T",
+      description: "",
+      synopsis: "",
+      categories: [],
+      keywords: [],
+      source: "manual",
+      updatedAt: 1,
+    });
+    vi.mocked(findSimilarInWorker).mockResolvedValue(null);
+    await setMetadataAIConfig({ enabled: true, ...settings.metadata });
+    await setStarmapConfig({ ...WORKING_QUEUE, ...settings.starmap });
+
+    await expect(findSimilarChats("chat-meta")).rejects.toMatchObject({ code: "EMBEDDINGS_OFF" });
   });
 
   it("works from the stored vectors when embeddings are switched off since they were made", async () => {

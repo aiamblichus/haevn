@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Chat } from "../src/model/haevn_model";
 import type { ChatEmbeddingRecord } from "../src/services/db";
 import { getDB } from "../src/services/db";
 
@@ -136,7 +137,23 @@ describe("starmap worker (HVN-27, HVN-93)", () => {
 });
 
 describe("starmap worker, findSimilar (HVN-196)", () => {
+  /** Chat rows for the given ids; those in `deleted` are soft-deleted. A vector counts while its chat is live. */
+  async function seedChats(chatIds: string[], deleted: string[] = []): Promise<void> {
+    await getDB().chats.bulkPut(
+      chatIds.map(
+        (id) =>
+          ({
+            id,
+            source: "claude",
+            title: id,
+            deleted: deleted.includes(id) ? 1 : 0,
+          }) as unknown as Chat,
+      ),
+    );
+  }
+
   it("answers the chats nearest to the target, closest first, and never the target", async () => {
+    await seedChats(["chat-target", "chat-a", "chat-b", "chat-c", "chat-d"]);
     await getDB().chatEmbeddings.bulkPut([
       embedding("chat-target", [1, 0]),
       embedding("chat-a", [1, 0.1]),
@@ -151,7 +168,6 @@ describe("starmap worker, findSimilar (HVN-196)", () => {
       requestId: "sim-1",
       chatId: "chat-target",
       limit: 3,
-      excludeChatIds: [],
     });
 
     const reply = await replyTo("sim-1");
@@ -164,6 +180,13 @@ describe("starmap worker, findSimilar (HVN-196)", () => {
   });
 
   it("compares only rows of the target's model, endpoint and dimension, and does not throw on the rest", async () => {
+    await seedChats([
+      "chat-target",
+      "same-space",
+      "other-model",
+      "other-endpoint",
+      "other-dimension",
+    ]);
     await getDB().chatEmbeddings.bulkPut([
       embedding("chat-target", [1, 0]),
       embedding("same-space", [1, 0.2]),
@@ -178,7 +201,6 @@ describe("starmap worker, findSimilar (HVN-196)", () => {
       requestId: "sim-mixed",
       chatId: "chat-target",
       limit: 10,
-      excludeChatIds: [],
     });
 
     const reply = await replyTo("sim-mixed");
@@ -188,26 +210,45 @@ describe("starmap worker, findSimilar (HVN-196)", () => {
     ]);
   });
 
-  it("leaves the excluded chats out before the cut, so the limit is filled from the rest", async () => {
-    // Thirteen candidates; the three nearest are excluded, so ten remain for a limit of ten
+  it("leaves the soft-deleted chats out before the cut, so the limit is filled from the live ones", async () => {
+    // Thirteen candidates; the three nearest are soft-deleted, so ten remain for a limit of ten
+    const ids = Array.from({ length: 13 }, (_, i) => chatIdOf(i));
+    await seedChats(["chat-target", ...ids], [chatIdOf(0), chatIdOf(1), chatIdOf(2)]);
     await getDB().chatEmbeddings.bulkPut([
       embedding("chat-target", [1, 0]),
-      ...Array.from({ length: 13 }, (_, i) => embedding(chatIdOf(i), [1, i / 10])),
+      ...ids.map((id, i) => embedding(id, [1, i / 10])),
     ]);
     await loadWorker();
 
-    send({
-      type: "findSimilar",
-      requestId: "sim-excluded",
-      chatId: "chat-target",
-      limit: 10,
-      excludeChatIds: [chatIdOf(0), chatIdOf(1), chatIdOf(2)],
-    });
+    send({ type: "findSimilar", requestId: "sim-deleted", chatId: "chat-target", limit: 10 });
 
-    const reply = await replyTo("sim-excluded");
-    const ids = (reply.neighbours as Array<{ chatId: string }>).map((n) => n.chatId);
-    expect(ids).toHaveLength(10);
-    expect(ids).toEqual(Array.from({ length: 10 }, (_, i) => chatIdOf(i + 3)));
+    const reply = await replyTo("sim-deleted");
+    const listed = (reply.neighbours as Array<{ chatId: string }>).map((n) => n.chatId);
+    expect(listed).toHaveLength(10);
+    expect(listed).toEqual(Array.from({ length: 10 }, (_, i) => chatIdOf(i + 3)));
+  });
+
+  it("does not let an orphan vector, whose chat is gone, take a place in the limit", async () => {
+    // The orphan is the nearest vector of all, but it has no chat row: it is not listed and
+    // does not shorten the list
+    await seedChats(["chat-target", "chat-a", "chat-b", "chat-c"]);
+    await getDB().chatEmbeddings.bulkPut([
+      embedding("chat-target", [1, 0]),
+      embedding("chat-orphan", [1, 0.01]),
+      embedding("chat-a", [1, 0.2]),
+      embedding("chat-b", [1, 0.4]),
+      embedding("chat-c", [0, 1]),
+    ]);
+    await loadWorker();
+
+    send({ type: "findSimilar", requestId: "sim-orphan", chatId: "chat-target", limit: 3 });
+
+    const reply = await replyTo("sim-orphan");
+    expect((reply.neighbours as Array<{ chatId: string }>).map((n) => n.chatId)).toEqual([
+      "chat-a",
+      "chat-b",
+      "chat-c",
+    ]);
   });
 
   it("answers null, not an empty list, for a chat with no stored embedding", async () => {
@@ -219,7 +260,6 @@ describe("starmap worker, findSimilar (HVN-196)", () => {
       requestId: "sim-none",
       chatId: "chat-missing",
       limit: 5,
-      excludeChatIds: [],
     });
 
     const reply = await replyTo("sim-none");

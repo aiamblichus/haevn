@@ -3,10 +3,11 @@ import type {
   ConstellationLayoutResult,
 } from "../constellation/core/types";
 import { computeLayoutInWorker, findSimilarInWorker } from "../constellation/runtime/workerClient";
+import { roughDateLabelOf } from "../model/roughDate";
 import { ChatRepository } from "./chatRepository";
 import { getDB } from "./db";
 import * as MetadataRepository from "./metadataRepository";
-import { getStarmapConfig } from "./settingsService";
+import { getMetadataAIConfig, getStarmapConfig } from "./settingsService";
 
 function configToLayoutParams(
   config: Awaited<ReturnType<typeof getStarmapConfig>>,
@@ -55,8 +56,13 @@ export interface SimilarChat {
   /** The metadata title when the chat has one, else the chat's own title. */
   title: string;
   platform: string;
-  /** When the chat was last synced, in milliseconds since the epoch. */
+  /**
+   * The chat's own date, in milliseconds since the epoch: when the provider last changed it, else
+   * when it was last synced.
+   */
   date: number;
+  /** For a chat that carries only a rough date (HVN-163): its label, shown in place of `date`. */
+  dateLabel?: string;
   categories: string[];
 }
 
@@ -92,9 +98,8 @@ export async function findSimilarChats(chatId: string, limit = 10): Promise<Simi
     throw new SimilarChatsError("NOT_FOUND", `Chat not found: ${chatId}`);
   }
 
-  // Soft-deleted chats are left out before the worker cuts to `limit`, not after
-  const deletedChatIds = (await getDB().chats.where("deleted").equals(1).primaryKeys()) as string[];
-  const neighbours = await findSimilarInWorker({ chatId, limit, excludeChatIds: deletedChatIds });
+  // The worker leaves out vectors of soft-deleted chats before it cuts to `limit`
+  const neighbours = await findSimilarInWorker({ chatId, limit });
   if (neighbours === null) throw await noEmbeddingError(chatId);
   if (neighbours.length === 0) return [];
 
@@ -111,19 +116,25 @@ export async function findSimilarChats(chatId: string, limit = 10): Promise<Simi
     const row = rowById.get(neighbour.chatId);
     if (!row || row.deleted) continue; // deleted since the read: not answered
     const meta = metadata.get(neighbour.chatId);
+    const dateLabel = roughDateLabelOf(row);
     similar.push({
       chatId: neighbour.chatId,
       score: neighbour.score,
       title: meta?.title || row.title,
       platform: row.source,
-      date: row.lastSyncedTimestamp,
+      date: row.providerLastModifiedTimestamp ?? row.lastSyncedTimestamp,
+      ...(dateLabel === undefined ? {} : { dateLabel }),
       categories: meta?.categories ?? [],
     });
   }
   return similar;
 }
 
-/** Why a chat has no embedding, in the order a user must fix it: metadata, switch, queue. */
+/**
+ * Why a chat has no embedding, in the order a user must fix it: its metadata, then whether the
+ * queue that makes embeddings runs at all, then the queue itself. The conditions are those of the
+ * queue's refresh tick (`refreshEmbeddingQueueTick`): without them nothing queues the chat.
+ */
 async function noEmbeddingError(chatId: string): Promise<SimilarChatsError> {
   const meta = await MetadataRepository.get(chatId);
   if (!meta || meta.source === "unset") {
@@ -132,15 +143,24 @@ async function noEmbeddingError(chatId: string): Promise<SimilarChatsError> {
       "This chat has no metadata yet, so it has no embedding. Add its metadata, by hand or with the AI, then try again.",
     );
   }
-  const config = await getStarmapConfig();
-  if (!config.embeddingsEnabled) {
+  const [metadataConfig, starmapConfig] = await Promise.all([
+    getMetadataAIConfig(),
+    getStarmapConfig(),
+  ]);
+  const queueRuns =
+    metadataConfig.enabled &&
+    starmapConfig.enabled &&
+    starmapConfig.embeddingsEnabled &&
+    starmapConfig.embeddingUrl.trim() !== "" &&
+    starmapConfig.embeddingModel.trim() !== "";
+  if (!queueRuns) {
     return new SimilarChatsError(
       "EMBEDDINGS_OFF",
-      "Embeddings are switched off in Settings, so this chat has none stored. Switch them on, then rebuild the embeddings in Settings to make one.",
+      "Embeddings are not being made, so this chat has none stored. In Settings, check that AI metadata generation, Starmap and embeddings generation are on and that the Embedding API URL and Embedding Model are set; the chat is then queued by itself.",
     );
   }
   return new SimilarChatsError(
     "NO_EMBEDDING",
-    "This chat has metadata but no embedding yet: the embedding queue has not made one. Wait for the queue, or rebuild the embeddings in Settings, then try again.",
+    "This chat has metadata but no embedding yet. HAEVN queues it by itself: wait for the queue, and if Settings counts unprocessable chats, choose Retry failed.",
   );
 }

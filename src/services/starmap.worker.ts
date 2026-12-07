@@ -25,8 +25,8 @@ self.onmessage = async (event: MessageEvent<StarmapWorkerMessage>) => {
       case "findSimilar": {
         // As for the layout, the vectors are read here and never cross a message (HVN-196). Only
         // rows in the target's embedding space are read into the comparison.
-        const table = getDB().chatEmbeddings;
-        const target = await table.get(msg.chatId);
+        const db = getDB();
+        const target = await db.chatEmbeddings.get(msg.chatId);
         if (!target) {
           self.postMessage({
             type: "similarResult",
@@ -35,14 +35,18 @@ self.onmessage = async (event: MessageEvent<StarmapWorkerMessage>) => {
           } as StarmapWorkerResponse);
           return;
         }
-        const vectors = await readEmbeddingVectors(table, EMBEDDING_READ_BATCH, (row) =>
-          sameEmbeddingSpace(target, row),
+        // Only vectors of chats still in the archive compete for the limit: a vector whose chat is
+        // soft-deleted or gone is not listed and takes no place in the cut (HVN-196)
+        const live = new Set((await db.chats.where("deleted").equals(0).primaryKeys()) as string[]);
+        const vectors = await readEmbeddingVectors(
+          db.chatEmbeddings,
+          EMBEDDING_READ_BATCH,
+          (row) => live.has(row.chatId) && sameEmbeddingSpace(target, row),
         );
         const neighbours = nearestNeighbours(
           { chatId: target.chatId, vector: target.vector },
           vectors,
           msg.limit,
-          new Set(msg.excludeChatIds),
         );
         self.postMessage({
           type: "similarResult",
