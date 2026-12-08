@@ -17,7 +17,7 @@ HAEVN can import conversations from external sources — useful for seeding your
 | **Claude Code** | JSONL file | Local session files in your `.claude/` directory |
 | **Codex** | JSONL file | Local session files in your `.codex/sessions/` directory |
 | **PI** | JSONL file | Local session files in your `.pi/sessions/` directory |
-| **OpenRouter** | JSON file | An OpenRouter chatroom export; every chatroom in it is imported as a chat (see the [OpenRouter page](/platforms/openrouter/)) |
+| **OpenRouter** | JSON file | An OpenRouter export of one chatroom or of all of them; each chatroom is imported as a chat (see the [OpenRouter page](/platforms/openrouter/)) |
 | **HAEVN archive export** | ZIP | Export All in the Archive, or a multi-chat export |
 | **HAEVN Markdown** | `.md` | YAML-frontmatter markdown transcript. Importing a file written with `--all-branches` is refused |
 | **A HAEVN chat** | `.json` | One chat written by `haevn export --format haevn_json`; terminal only |
@@ -58,7 +58,7 @@ haevn import --format codex ~/.codex/sessions/2026/03/23/rollout-...jsonl
 # PI
 haevn import --format pi ~/.pi/sessions/2026-03-23T14-48-43-844Z_...jsonl
 
-# OpenRouter chatroom export (one file, many chats)
+# OpenRouter chatroom export (one chatroom or many per file)
 haevn import --format openrouter ./open-router-chats.json
 
 # HAEVN Markdown

@@ -1,7 +1,7 @@
 /**
  * Type definitions for the OpenRouter chatroom export (`version: "orpg.3.0"`).
  *
- * An export is `{ version, rooms }`. A room holds its messages and its items (the text and
+ * An export is `{ version, rooms }`, or `{ version }` with one room's fields beside it. A room holds its messages and its items (the text and
  * reasoning blocks a message is made of) in maps keyed by id. Every field is optional here: the
  * file is read as written by a web app we do not control, so the transformer checks what it uses.
  */

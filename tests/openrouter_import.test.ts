@@ -150,3 +150,23 @@ describe("importing an OpenRouter export", () => {
     expect(events.map((e) => e.type)).toContain("error");
   });
 });
+
+describe("importing the export of a single OpenRouter chatroom", () => {
+  const alone = (r: OpenRouterRoom) => JSON.stringify({ version: "orpg.3.0", ...r });
+
+  it("saves the chat, and replaces the copy an export of every chatroom left", async () => {
+    await runImport(JSON.stringify(makeExport([room("One", 1_800_000_000, "Old.")])), true);
+    const [before] = await getDB().chats.toArray();
+
+    const events = await runImport(alone(room("One", 1_800_000_000, "New.", 1)), true);
+
+    expect(events.filter((e) => e.type === "saved")).toHaveLength(1);
+    expect(events.some((e) => e.type === "failed")).toBe(false);
+    const chats = await getDB().chats.toArray();
+    expect(chats.map((c) => [c.id, c.title])).toEqual([[before.id, "One"]]);
+    const texts = textsOf(await getDB().chatMessages.toArray());
+    expect(texts).toContain("New.");
+    expect(texts).toContain("Turn 3.");
+    expect(texts).not.toContain("Old.");
+  });
+});
