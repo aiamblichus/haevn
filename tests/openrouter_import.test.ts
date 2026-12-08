@@ -170,3 +170,34 @@ describe("importing the export of a single OpenRouter chatroom", () => {
     expect(texts).not.toContain("Old.");
   });
 });
+
+describe("a character's system prompt", () => {
+  const withPrompts = (prompts: Record<string, string>) => {
+    const r = room("One", 1_800_000_000, "Answer.");
+    for (const [id, description] of Object.entries(prompts)) {
+      r.characters = {
+        ...r.characters,
+        [id]: { ...r.characters?.[id], id, model: `vendor/${id}`, description },
+      };
+    }
+    return JSON.stringify(makeExport([r]));
+  };
+  const system = async () => (await getDB().chats.toArray()).map((c) => c.system);
+
+  it("reaches a chat that was imported without it", async () => {
+    await runImport(JSON.stringify(makeExport([room("One", 1_800_000_000, "Answer.")])), true);
+    expect(await system()).toEqual([undefined]);
+
+    await runImport(withPrompts({ "char-a": "Be <terse>.\n" }), true);
+
+    expect(await system()).toEqual(["Be <terse>.\n"]);
+  });
+
+  it("is listed under each character when several have one", async () => {
+    await runImport(withPrompts({ "char-a": "Be terse.", "char-b": "Be kind." }), true);
+
+    expect(await system()).toEqual([
+      "## vendor/char-a\n\nBe terse.\n\n## vendor/char-b\n\nBe kind.",
+    ]);
+  });
+});
