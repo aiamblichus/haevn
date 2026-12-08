@@ -776,6 +776,12 @@
   }
 }
 
+/* A message paints inside its own box: TeX with a negative size (\kern, \raisebox) cannot draw over
+   the rest of the page. */
+.chat-html {
+  contain: paint;
+}
+
 /* A wide equation scrolls inside its message. Outside @layer: KaTeX writes the class at run time. */
 .katex-display {
   overflow-x: auto;

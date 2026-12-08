@@ -49,6 +49,14 @@ describe("equations in a message (HVN-200)", () => {
     "A price of \\$x$ stays.",
     "Run `echo $x$` first.",
     "```\n$$a$$\n```",
+    "From $$ (moderate) to $$$$ (dear).",
+    "Use $$HOME and $$PATH.",
+    "PATH=${HOME}/bin:${PATH}",
+    "Name it $(date)/$(whoami).",
+    "Call $.get/$.post.",
+    "It is $5, see `price$` below.",
+    "\\[Your Name\\]\n\\[Your Title\\]",
+    "Regards,\n\\[END OF REPORT\\]",
   ])("leaves %j as text", (text) => {
     expect(markdownToHtml(text)).not.toContain("katex");
   });
@@ -83,6 +91,39 @@ describe("equations in a message (HVN-200)", () => {
   });
 });
 
+describe("equations at the edges (HVN-200)", () => {
+  it("does not let emphasis pair with a mark inside \\(…\\)", () => {
+    const html = markdownToHtml("*the value \\(V^*\\) is optimal*");
+
+    expect(equations(html)).toEqual(["V^*"]);
+    expect(html).toMatch(/^<p><em>the value [\s\S]* is optimal<\/em><\/p>/);
+  });
+
+  it.each(["$95%$", "$a % b$", "$\\href{https://a.test/}{label}$", "$\\url{https://a.test/}$"])(
+    "shows %j as written rather than a part of it",
+    (text) => {
+      const html = markdownToHtml(text);
+
+      expect(html).not.toContain("katex");
+      expect(html).toContain(text);
+    },
+  );
+
+  it("highlights a search term in TeX it could not typeset", () => {
+    const html = markdownToHtml("$95% sure$", (h) => highlightTerms(h, "sure"));
+
+    expect(html).toContain('<span class="highlight">sure</span>');
+  });
+
+  it("reads a long run of escaped brackets in reasonable time", () => {
+    const log = Array.from({ length: 8000 }, (_, i) => `\\[INFO\\] line ${i}`).join("\n");
+    const started = performance.now();
+
+    expect(markdownToHtml(log)).not.toContain("katex");
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+});
+
 describe("tags in a message (HVN-199)", () => {
   it("shows them as written, and keeps the Markdown around them", () => {
     const html = markdownToHtml("[[<START> protocol]]\n\n<rules>\n- **one**\n</rules>");
@@ -100,6 +141,17 @@ describe("tags in a message (HVN-199)", () => {
 
     expect(html).not.toMatch(/<(img|script|!--|sub)/);
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  });
+
+  it.each([
+    '![`"><div style=position:fixed>`](x.png)',
+    '![say "><a href=https://a.test/>x</a>](x.png)',
+    '![$x$ "><svg>](x.png)',
+  ])("lets no element out of an image's alt text: %j", (text) => {
+    const html = markdownToHtml(text);
+
+    expect(html.match(/<[a-z]+/g)).toEqual(["<p", "<img"]);
+    expect(html).toMatch(/<img src="x\.png" alt="[^"<>]*">/);
   });
 
   it("keeps the bare formatting tags models write", () => {

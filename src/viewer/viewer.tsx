@@ -464,7 +464,12 @@ const SystemPrompt = ({
           </span>
           <span className="system-label">System Prompt</span>
         </button>
-        {open && <div className="system-content" dangerouslySetInnerHTML={{ __html: bodyHtml }} />}
+        {open && (
+          <div
+            className="system-content chat-html"
+            dangerouslySetInnerHTML={{ __html: bodyHtml }}
+          />
+        )}
       </div>
     </div>
   );
@@ -495,7 +500,7 @@ const Thinking = ({ text, query }: { text: string; query?: string }) => {
       </button>
       {open && (
         <div
-          className="thinking-content"
+          className="thinking-content chat-html"
           style={{ fontFamily: "'JetBrains Mono', monospace" }}
           dangerouslySetInnerHTML={{ __html: bodyHtml }}
         />
@@ -909,8 +914,8 @@ const Bubble = ({
                 ref={contentRef}
                 className={
                   markdownEnabled
-                    ? "break-words leading-relaxed"
-                    : "whitespace-pre-wrap break-words leading-relaxed"
+                    ? "chat-html break-words leading-relaxed"
+                    : "chat-html whitespace-pre-wrap break-words leading-relaxed"
                 }
                 style={{ fontFamily: "'JetBrains Mono', monospace" }}
                 dangerouslySetInnerHTML={{ __html: bodyHtml }}
