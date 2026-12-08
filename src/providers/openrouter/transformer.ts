@@ -5,6 +5,7 @@
  * - A user message has no `parentMessageId`; an assistant message points at the user message it
  *   answers. A turn is therefore linked to its own reply only. The order of the turns is the order
  *   of `createdAt`, so each user message hangs under the last message of the turn before it.
+ * - A character's `description` is its system prompt. It becomes the chat's system prompt.
  * - A room may hold several models: their replies to one user message are siblings (branches).
  * - A message is made of items, in order: `reasoning` and `message`. A reasoning item is readable
  *   (`content`, type `reasoning_text`) or only `encrypted_content`, which cannot be read and is left out.
@@ -247,6 +248,20 @@ function extractTitle(room: OpenRouterRoom, firstUserText: string): string {
 }
 
 /**
+ * The system prompts of the room's characters. One is taken as it is written; when several
+ * characters have one, each stands under its character's name (or model).
+ */
+function systemPromptOf(room: OpenRouterRoom): string | undefined {
+  const prompts = Object.values(room.characters ?? {}).flatMap((c) =>
+    typeof c?.description === "string" && c.description.trim()
+      ? [{ label: c.name || c.model || "Character", text: c.description }]
+      : [],
+  );
+  if (prompts.length <= 1) return prompts[0]?.text;
+  return prompts.map((p) => `## ${p.label}\n\n${p.text}`).join("\n\n");
+}
+
+/**
  * The room's artifact maps, kept as they are when any holds something. No export seen so far has
  * an artifact, so there is no known shape to map them to messages: they are archived, not shown.
  */
@@ -398,12 +413,14 @@ export function transformOpenRouterRoomToHaevnChat(room: OpenRouterRoom, exportV
     }),
   );
   const artifacts = artifactParams(room);
+  const system = systemPromptOf(room);
 
   return {
     id: chatId,
     source: OPENROUTER_SOURCE,
     sourceId: chatId,
     title: extractTitle(room, firstUserText),
+    ...(system ? { system } : {}),
     models,
     params: compact({
       exportVersion: exportVersion || undefined,
