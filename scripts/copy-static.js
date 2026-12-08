@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { basename } from "node:path";
 
 mkdirSync("dist", { recursive: true });
@@ -27,6 +27,14 @@ const fontFiles = [
 mkdirSync("dist/fonts", { recursive: true });
 for (const file of fontFiles) {
   copyFileSync(`node_modules/@fontsource/${file}`, `dist/fonts/${basename(file)}`);
+}
+
+// KaTeX, which typesets the viewer's equations: its stylesheet and the fonts it loads from fonts/.
+copyFileSync("node_modules/katex/dist/katex.min.css", "dist/katex.min.css");
+for (const file of readdirSync("node_modules/katex/dist/fonts")) {
+  if (file.endsWith(".woff2")) {
+    copyFileSync(`node_modules/katex/dist/fonts/${file}`, `dist/fonts/${file}`);
+  }
 }
 
 // popup.html -> use the compiled popup.js + popup.css

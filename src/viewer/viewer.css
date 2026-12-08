@@ -775,3 +775,10 @@
       0 0 0 0 rgba(0, 0, 0, 0.15);
   }
 }
+
+/* A wide equation scrolls inside its message. Outside @layer: KaTeX writes the class at run time. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+}

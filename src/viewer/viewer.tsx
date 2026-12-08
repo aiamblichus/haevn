@@ -1,18 +1,6 @@
 import DOMPurify from "dompurify";
-import { marked } from "marked";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { roughDateLabelOf } from "../model/roughDate";
-import { log } from "../utils/logger";
-import { openingBranch } from "../utils/messageBranches";
-import { highlightTerms, stripEventHandlers } from "./messageHtml";
-
-// Configure marked for better rendering
-marked.setOptions({
-  breaks: true, // Convert line breaks to <br>
-  gfm: true, // GitHub Flavored Markdown
-});
-
 import { type ExportOptions, generateExportContent } from "../formatters";
 import type {
   AudioResponsePart,
@@ -27,10 +15,15 @@ import type {
   VideoResponsePart,
   VideoUrl,
 } from "../model/haevn_model";
+import { roughDateLabelOf } from "../model/roughDate";
 import { walkHash } from "../options/similarWalk";
 import type { BackgroundRequest } from "../types/messaging";
 import { escapeHtml } from "../utils/html";
+import { log } from "../utils/logger";
+import { openingBranch } from "../utils/messageBranches";
 import { logNoResponse } from "../utils/noResponse";
+import { markdownToHtml } from "./markdown";
+import { highlightTerms } from "./messageHtml";
 
 type Params = {
   chatId: string;
@@ -81,12 +74,14 @@ function buildChatUrl(source: string, sourceId: string | undefined): string | nu
 
 function renderMarkdown(text: string, query?: string): string {
   if (!text) return "";
-  let html = stripEventHandlers(marked.parse(text) as string);
-  if (query) {
-    html = highlightTerms(html, query);
-  }
-  // Conversation text is untrusted: no <style> or <form> from a chat, even sanitized.
-  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: ["style", "form"] });
+  const html = markdownToHtml(text, query ? (h) => highlightTerms(h, query) : undefined);
+  // Conversation text is untrusted. SVG, MathML and the two tags added here are what KaTeX draws
+  // with; a chat's own tags never become elements (markdown.ts).
+  return DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true, mathMl: true, svg: true },
+    ADD_TAGS: ["semantics", "annotation"],
+    FORBID_TAGS: ["style", "form"],
+  });
 }
 
 function renderPlainText(text: string, query?: string): string {
