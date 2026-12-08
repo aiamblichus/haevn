@@ -8,7 +8,7 @@ description: Import OpenRouter chatroom exports into HAEVN.
 OpenRouter is currently supported as an **import-only** provider in HAEVN.
 
 - No live sync from browser tabs.
-- Import an OpenRouter chatroom export: one `.json` file holding every chatroom (`"version": "orpg.3.0"`).
+- Import an OpenRouter chatroom export: a `.json` file holding every chatroom, or the export of a single one (`"version": "orpg.3.0"`).
 - Each chatroom becomes one chat. The chat keeps the models that answered, with the cost, token counts and host of each reply.
 - Readable reasoning becomes a thinking block. Encrypted reasoning, which cannot be read, is left out.
 - Web citations are kept with the reply they belong to.
@@ -21,7 +21,7 @@ OpenRouter is currently supported as an **import-only** provider in HAEVN.
 
 ## Re-importing
 
-Importing the same export again, or a later export of the same chatrooms, replaces the earlier copy of each chat rather than adding a second one. Leave **Overwrite existing chats with the same ID** ticked (the default), or leave out `--no-overwrite` on the CLI.
+Importing the same export again, or a later export of the same chatrooms (all of them or one), replaces the earlier copy of each chat rather than adding a second one. Leave **Overwrite existing chats with the same ID** ticked (the default), or leave out `--no-overwrite` on the CLI.
 
 ## Import
 

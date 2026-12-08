@@ -1,5 +1,8 @@
 /**
  * OpenRouter chatroom export importer.
+ *
+ * An export comes in two shapes: every chatroom (`{ version, rooms }`), or a single one, written
+ * at the top level (`{ version, title, characters, messages, items, ... }`).
  */
 
 import type { OpenRouterRawExtraction, OpenRouterRoom } from "./model";
@@ -20,20 +23,24 @@ export function parseOpenRouterExport(content: string): OpenRouterRawExtraction 
     throw new Error("Not an OpenRouter chatroom export: the file is not valid JSON");
   }
 
-  const root = parsed as { version?: unknown; rooms?: unknown } | null;
+  const root = parsed as { version?: unknown; rooms?: unknown; messages?: unknown } | null;
   if (
-    !root ||
-    typeof root !== "object" ||
-    typeof root.version !== "string" ||
-    !root.version.startsWith(VERSION_PREFIX) ||
-    !Array.isArray(root.rooms)
+    root &&
+    typeof root === "object" &&
+    typeof root.version === "string" &&
+    root.version.startsWith(VERSION_PREFIX)
   ) {
-    throw new Error(
-      `Not an OpenRouter chatroom export: expected {"version": "${VERSION_PREFIX}…", "rooms": [...]}`,
-    );
+    if (Array.isArray(root.rooms)) {
+      return { version: root.version, rooms: root.rooms as OpenRouterRoom[] };
+    }
+    if (root.rooms === undefined && root.messages && typeof root.messages === "object") {
+      return { version: root.version, rooms: [root as OpenRouterRoom] };
+    }
   }
 
-  return { version: root.version, rooms: root.rooms as OpenRouterRoom[] };
+  throw new Error(
+    `Not an OpenRouter chatroom export: expected {"version": "${VERSION_PREFIX}…"} with "rooms" or "messages"`,
+  );
 }
 
 /** How many chats an export holds: its rooms that have a message. */
