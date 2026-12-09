@@ -791,6 +791,8 @@
 
 .chat-html .code-block pre {
   margin: 0;
+  /* The page declares no color-scheme, so the scrollbar track would be white. */
+  scrollbar-color: hsl(var(--border)) hsl(var(--muted));
 }
 
 .chat-html .code-block.is-folded pre {
@@ -803,7 +805,7 @@
   position: absolute;
   left: 2px;
   right: 2px;
-  bottom: 2.25rem;
+  bottom: 2.25rem; /* the height of .code-fold */
   height: 4rem;
   pointer-events: none;
   background: linear-gradient(to bottom, transparent, hsl(var(--muted)));
@@ -827,7 +829,6 @@
   top: 0.5rem;
   right: 0.5rem;
   padding: 0.35rem 0.5rem;
-  opacity: 0.7;
   z-index: 1;
 }
 
@@ -836,10 +837,15 @@
   opacity: 1;
 }
 
+/* Sticky, so an open block's FOLD stays on screen however long the block is. */
 .chat-html .code-fold {
   display: block;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   width: 100%;
-  padding: 0.5rem;
+  height: 2.25rem;
+  padding: 0;
   border-top-width: 0;
 }
 

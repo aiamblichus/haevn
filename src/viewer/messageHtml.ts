@@ -108,8 +108,7 @@ export function wrapCodeBlocks(html: string): string {
     const lines = inner.replace(/\n(?=(?:<\/code>)?$)/, "").split("\n").length;
     const long = lines > FOLD_LINES;
     const folded = long && !inner.includes('class="highlight"');
-    const copy =
-      '<button type="button" class="code-copy" title="Copy this block" aria-label="Copy this block">COPY</button>';
+    const copy = '<button type="button" class="code-copy" title="Copy this block">COPY</button>';
     const fold = long
       ? `<button type="button" class="code-fold" aria-expanded="${!folded}" data-lines="${lines}">${
           folded ? `SHOW ALL ${lines} LINES` : "FOLD"

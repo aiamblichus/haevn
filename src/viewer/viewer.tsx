@@ -95,17 +95,22 @@ function handleCodeBlockClick(e: React.MouseEvent<HTMLElement>) {
     const folded = block.classList.toggle("is-folded");
     button.setAttribute("aria-expanded", String(!folded));
     button.textContent = folded ? `SHOW ALL ${button.dataset.lines} LINES` : "FOLD";
+    if (folded) block.scrollIntoView({ block: "nearest" });
     return;
   }
   const text = block.querySelector("pre")?.textContent ?? "";
+  const say = (label: string) => {
+    button.textContent = label;
+    setTimeout(() => {
+      button.textContent = "COPY";
+    }, 1500);
+  };
   navigator.clipboard.writeText(text).then(
-    () => {
-      button.textContent = "COPIED";
-      setTimeout(() => {
-        button.textContent = "COPY";
-      }, 1500);
+    () => say("COPIED"),
+    (error) => {
+      log.error("[Viewer] Failed to copy code block:", error);
+      say("FAILED");
     },
-    (error) => log.error("[Viewer] Failed to copy code block:", error),
   );
 }
 
