@@ -23,7 +23,7 @@ import { log } from "../utils/logger";
 import { openingBranch } from "../utils/messageBranches";
 import { logNoResponse } from "../utils/noResponse";
 import { markdownToHtml } from "./markdown";
-import { highlightTerms } from "./messageHtml";
+import { highlightTerms, wrapCodeBlocks } from "./messageHtml";
 
 type Params = {
   chatId: string;
@@ -77,11 +77,36 @@ function renderMarkdown(text: string, query?: string): string {
   const html = markdownToHtml(text, query ? (h) => highlightTerms(h, query) : undefined);
   // Conversation text is untrusted. SVG, MathML and the two tags added here are what KaTeX draws
   // with; a chat's own tags never become elements (markdown.ts).
-  return DOMPurify.sanitize(html, {
+  const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, mathMl: true, svg: true },
     ADD_TAGS: ["semantics", "annotation"],
     FORBID_TAGS: ["style", "form"],
   });
+  // After the sanitizer, which would drop the buttons.
+  return wrapCodeBlocks(clean);
+}
+
+/** The copy and fold buttons of a code block (`wrapCodeBlocks`), answered at the message's body. */
+function handleCodeBlockClick(e: React.MouseEvent<HTMLElement>) {
+  const button = (e.target as HTMLElement).closest<HTMLButtonElement>(".code-copy, .code-fold");
+  const block = button?.closest<HTMLElement>(".code-block");
+  if (!button || !block) return;
+  if (button.classList.contains("code-fold")) {
+    const folded = block.classList.toggle("is-folded");
+    button.setAttribute("aria-expanded", String(!folded));
+    button.textContent = folded ? `SHOW ALL ${button.dataset.lines} LINES` : "FOLD";
+    return;
+  }
+  const text = block.querySelector("pre")?.textContent ?? "";
+  navigator.clipboard.writeText(text).then(
+    () => {
+      button.textContent = "COPIED";
+      setTimeout(() => {
+        button.textContent = "COPY";
+      }, 1500);
+    },
+    (error) => log.error("[Viewer] Failed to copy code block:", error),
+  );
 }
 
 function renderPlainText(text: string, query?: string): string {
@@ -467,6 +492,7 @@ const SystemPrompt = ({
         {open && (
           <div
             className="system-content chat-html"
+            onClick={handleCodeBlockClick}
             dangerouslySetInnerHTML={{ __html: bodyHtml }}
           />
         )}
@@ -501,6 +527,7 @@ const Thinking = ({ text, query }: { text: string; query?: string }) => {
       {open && (
         <div
           className="thinking-content chat-html"
+          onClick={handleCodeBlockClick}
           style={{ fontFamily: "'JetBrains Mono', monospace" }}
           dangerouslySetInnerHTML={{ __html: bodyHtml }}
         />
@@ -917,6 +944,7 @@ const Bubble = ({
                     ? "chat-html break-words leading-relaxed"
                     : "chat-html whitespace-pre-wrap break-words leading-relaxed"
                 }
+                onClick={handleCodeBlockClick}
                 style={{ fontFamily: "'JetBrains Mono', monospace" }}
                 dangerouslySetInnerHTML={{ __html: bodyHtml }}
               />

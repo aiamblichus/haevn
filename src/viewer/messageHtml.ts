@@ -93,3 +93,28 @@ export function highlightTerms(html: string, query: string): string {
     })
     .join("");
 }
+
+/** A code block of more lines than this starts folded. */
+export const FOLD_LINES = 24;
+
+/**
+ * Wraps each `<pre>` of sanitized HTML in a box with a copy button and, when it is long, a fold
+ * toggle (`handleCodeBlockClick` in viewer.tsx answers both). A `<pre>` in this HTML is always a
+ * real element: a tag in chat text is escaped (markdown.ts), and code text is escaped inside
+ * the block. A block holding a search hit starts open, so the hit is not hidden.
+ */
+export function wrapCodeBlocks(html: string): string {
+  return html.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/g, (pre, inner: string) => {
+    const lines = inner.replace(/\n(?=(?:<\/code>)?$)/, "").split("\n").length;
+    const long = lines > FOLD_LINES;
+    const folded = long && !inner.includes('class="highlight"');
+    const copy =
+      '<button type="button" class="code-copy" title="Copy this block" aria-label="Copy this block">COPY</button>';
+    const fold = long
+      ? `<button type="button" class="code-fold" aria-expanded="${!folded}" data-lines="${lines}">${
+          folded ? `SHOW ALL ${lines} LINES` : "FOLD"
+        }</button>`
+      : "";
+    return `<div class="code-block${folded ? " is-folded" : ""}">${copy}${pre}${fold}</div>`;
+  });
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlightTerms } from "../src/viewer/messageHtml";
+import { FOLD_LINES, highlightTerms, wrapCodeBlocks } from "../src/viewer/messageHtml";
 
 describe("highlightTerms (HVN-59)", () => {
   it("marks no word of a model: or a tag: part, which is not looked for in the text (HVN-164)", () => {
@@ -82,5 +82,34 @@ describe("highlightTerms (HVN-59)", () => {
     expect(highlightTerms("<!-- https --> https", "https")).toBe(
       '<!-- https --> <span class="highlight">https</span>',
     );
+  });
+});
+
+describe("wrapCodeBlocks", () => {
+  const block = (lines: number, inner = "x") =>
+    `<pre><code>${Array.from({ length: lines }, () => inner).join("\n")}\n</code></pre>`;
+
+  it("gives a short block a copy button and no fold", () => {
+    const out = wrapCodeBlocks(`<p>a</p>${block(3)}`);
+    expect(out).toContain('<div class="code-block"><button type="button" class="code-copy"');
+    expect(out).not.toContain("code-fold");
+    expect(out).toContain("<p>a</p>");
+  });
+
+  it("folds a block of more than FOLD_LINES lines, and says how many", () => {
+    expect(wrapCodeBlocks(block(FOLD_LINES))).not.toContain("is-folded");
+    const out = wrapCodeBlocks(block(FOLD_LINES + 1));
+    expect(out).toContain('class="code-block is-folded"');
+    expect(out).toContain(`SHOW ALL ${FOLD_LINES + 1} LINES`);
+  });
+
+  it("opens a long block that holds a search hit", () => {
+    const out = wrapCodeBlocks(block(40, '<span class="highlight">x</span>'));
+    expect(out).not.toContain("is-folded");
+    expect(out).toContain('aria-expanded="true"');
+  });
+
+  it("wraps each of several blocks", () => {
+    expect(wrapCodeBlocks(block(2) + block(2)).match(/class="code-copy"/g)).toHaveLength(2);
   });
 });

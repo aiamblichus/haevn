@@ -782,6 +782,73 @@
   contain: paint;
 }
 
+/* A code block: a copy button at its top right, and a fold when it is long. Outside @layer, so it
+   wins over the per-bubble `pre` rules. */
+.chat-html .code-block {
+  position: relative;
+  margin: 1.5rem 0;
+}
+
+.chat-html .code-block pre {
+  margin: 0;
+}
+
+.chat-html .code-block.is-folded pre {
+  max-height: 20rem;
+  overflow-y: hidden;
+}
+
+.chat-html .code-block.is-folded::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2.25rem;
+  height: 4rem;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, hsl(var(--muted)));
+}
+
+.chat-html .code-copy,
+.chat-html .code-fold {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  border: 2px solid hsl(var(--border));
+  background: hsl(var(--card));
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+  border-radius: 0;
+  line-height: 1;
+}
+
+.chat-html .code-copy {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  opacity: 0.7;
+  z-index: 1;
+}
+
+.chat-html .code-block:hover .code-copy,
+.chat-html .code-copy:focus-visible {
+  opacity: 1;
+}
+
+.chat-html .code-fold {
+  display: block;
+  width: 100%;
+  padding: 0.5rem;
+  border-top-width: 0;
+}
+
+.chat-html .code-copy:hover,
+.chat-html .code-fold:hover {
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary));
+}
+
 /* A wide equation scrolls inside its message. Outside @layer: KaTeX writes the class at run time. */
 .katex-display {
   overflow-x: auto;
