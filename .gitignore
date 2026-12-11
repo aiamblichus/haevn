@@ -86,3 +86,4 @@ gemini-md
 .pi/prompts/convert-gemini-md-to-haevn.md
 # Local MCP servers (browser profiles); documented in skills/browser-check
 .mcp.json
+.agents/
