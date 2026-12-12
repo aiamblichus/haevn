@@ -15,10 +15,10 @@ This file holds what is true of this repository. Who you are, the studio's metho
 | The project's KB | `gnomon read /project/haevn/index`; `gnomon note list --dir-prefix /project/haevn` |
 | Architecture | `gnomon read /project/haevn/architecture/index` |
 | Product: who it is for, what is in and out | `gnomon read /project/haevn/product/index` |
-| Run, drive and debug the extension | `skills/dev-guide/SKILL.md` (Chrome MCP + `haevnDebug`) |
-| **Browsers, before any browser command.** Run `scripts/browsers.sh check`. Test profile (dummy data): `SURF_SOCKET=/tmp/surf-dev.sock surf …`, plus the DevTools MCP for `chrome-extension://` pages. αιamblichus's Chrome: `SURF_SOCKET=/tmp/surf-prod.sock surf …`, read-only, with his say-so. A bare `surf` reaches neither. A brief that names no browser means the test profile. Unreachable: stop and report, never fall back to the other | `scripts/browsers.sh`; rules in `skills/browser-check/SKILL.md` |
-| See a change run in a real browser: the test profile and αιamblichus's Chrome, setup, fixtures, traps | `skills/browser-check/SKILL.md` (KB: `/project/haevn/skills/browser-check`). General: `/domain/ui/skills/browser-walk`; extension work: `/domain/dev/skills/extension-dev` |
-| Check every provider still works before a release (the runbook: import formats in the dev profile, web providers in αιamblichus's Chrome) | `skills/provider-runbook/SKILL.md` (KB: `/project/haevn/skills/provider-runbook`) |
+| Run, drive and debug the extension | `gnomon read /project/haevn/skills/dev-guide` (Chrome MCP + `haevnDebug`) |
+| **Browsers, before any browser command.** Run `scripts/browsers.sh check`. Test profile (dummy data): `SURF_SOCKET=/tmp/surf-dev.sock surf …`, plus the DevTools MCP for `chrome-extension://` pages. αιamblichus's Chrome: `SURF_SOCKET=/tmp/surf-prod.sock surf …`, read-only, with his say-so. A bare `surf` reaches neither. A brief that names no browser means the test profile. Unreachable: stop and report, never fall back to the other | `scripts/browsers.sh`; rules in `gnomon read /project/haevn/skills/browser-check` |
+| See a change run in a real browser: the test profile and αιamblichus's Chrome, setup, fixtures, traps | `gnomon read /project/haevn/skills/browser-check`. General: `/domain/ui/skills/browser-walk`; extension work: `/domain/dev/skills/extension-dev` |
+| Check every provider still works before a release (the runbook: import formats in the dev profile, web providers in αιamblichus's Chrome) | `gnomon read /project/haevn/skills/provider-runbook` |
 | The CLI | `skills/haevn-cli/SKILL.md`, `cli/README.md` |
 | Current work | `gnomon ticket view working --namespace HVN`, `gnomon ticket view active --namespace HVN` |
 | Blocked on a human | `gnomon ticket view needs_human --namespace HVN` |
@@ -56,7 +56,7 @@ pnpm -C cli run lint         # when cli/ changed
 pnpm -C cli test             # when cli/ changed
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, `test`, the CLI's lint, typecheck and tests, and `build` on every push to `main`. The pre-push hook runs the typecheck, the extension build and the docs build. A change the user sees in the UI is also checked in the running extension, in the dev profile (`skills/browser-check/SKILL.md`): rebuild, reload, drive it, read `haevnDebug.getLogs()`.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, `test`, the CLI's lint, typecheck and tests, and `build` on every push to `main`. The pre-push hook runs the typecheck, the extension build and the docs build. A change the user sees in the UI is also checked in the running extension, in the dev profile (`gnomon read /project/haevn/skills/browser-check`): rebuild, reload, drive it, read `haevnDebug.getLogs()`.
 
 ## Commits and releases
 
@@ -68,7 +68,7 @@ Every commit references its ticket: `type(scope): summary`, then a `Refs: HVN-12
 ## Generated and local-only
 
 - Do not edit `dist/`, `cli/dist/`, `docs/dist/` or `node_modules/`.
-- `skills/` is generated from `/project/haevn/skills/*` (manifest `skills/sync.json`): edit the KB note, then `pnpm run skills:sync` and commit; `pnpm run skills:check` exits 1 when a file is stale. Never edit the files. `.claude/skills/dev-guide` and `.claude/skills/browser-check` are symlinks to their `skills/` folders, so Claude Code loads them.
+- `skills/` holds only what is meant for the public: the CLI's manual. It is generated from `/project/haevn/skills/*` (manifest `skills/sync.json`): edit the KB note, then `pnpm run skills:sync` and commit; `pnpm run skills:check` exits 1 when a file is stale. Never edit the files. The studio's own skills (`dev-guide`, `browser-check`, `provider-runbook`) live only in the KB and never go in the manifest: this repository is public (HVN-202).
 - Gitignored and local-only: `transcripts/`, `openai_export/`, `gemini-md/`, `*.zip`, `.mcp.json` (the dev profile's DevTools MCP server; its contents are in the `browser-check` skill). Nothing there is shared or backed up.
 - Secrets (API keys, the CLI daemon's key) never go in a commit, a note or a ticket.
 

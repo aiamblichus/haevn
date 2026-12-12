@@ -84,6 +84,6 @@ devdocs/example_data/
 .claude/settings.local.json
 gemini-md
 .pi/prompts/convert-gemini-md-to-haevn.md
-# Local MCP servers (browser profiles); documented in skills/browser-check
+# Local MCP servers (browser profiles); documented in the KB: /project/haevn/skills/browser-check
 .mcp.json
 .agents/

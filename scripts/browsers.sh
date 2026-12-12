@@ -7,8 +7,8 @@
 #
 # prod = αιamblichus's Chrome:  SURF_SOCKET=/tmp/surf-prod.sock surf …   (read-only, with his say-so)
 # test = the test profile:      SURF_SOCKET=/tmp/surf-dev.sock surf …    and the DevTools MCP on 9223
-# A bare `surf` (/tmp/surf.sock) must fail. The wrappers behind the sockets are DOT-90's to manage;
-# the rules are in skills/browser-check/SKILL.md.
+# A bare `surf` (/tmp/surf.sock) must fail. The wrappers behind the sockets are set by hand (see the KB note);
+# the rules are in the KB: gnomon read /project/haevn/skills/browser-check
 set -u
 
 PROD_SOCK=/tmp/surf-prod.sock
@@ -32,13 +32,13 @@ except OSError: sys.exit(1)' "$1"
 
 check_sockets() {
   if live "$PROD_SOCK"; then ok "prod surf: $PROD_SOCK"
-  else bad "prod surf: no live $PROD_SOCK" "is Chrome running? Reload Surf in chrome://extensions (re-add it if it is gone); check the wrapper's SURF_SOCKET (DOT-90)"; fi
+  else bad "prod surf: no live $PROD_SOCK" "is Chrome running? Reload Surf in chrome://extensions (re-add it if it is gone); check the wrapper's SURF_SOCKET"; fi
 
   if live "$DEV_SOCK"; then ok "test surf: $DEV_SOCK"
   else bad "test surf: no live $DEV_SOCK" "scripts/browsers.sh start-dev, then reload Surf in that profile"; fi
 
   if live "$DEFAULT_SOCK"; then
-    bad "a bare \`surf\` works: $DEFAULT_SOCK is live" "a surf install or update reset a wrapper; re-apply it (DOT-90), then reload Surf"
+    bad "a bare \`surf\` works: $DEFAULT_SOCK is live" "a surf install or update reset a wrapper; re-apply it, then reload Surf"
   else ok "a bare \`surf\` has no browser ($DEFAULT_SOCK)"; fi
 }
 
