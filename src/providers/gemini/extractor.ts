@@ -37,6 +37,7 @@ const MESSAGE_ITEM_SELECTOR = `${USER_QUERY_SELECTOR}, ${MODEL_RESPONSE_SELECTOR
 const RAIL_CONVERSATION_SELECTOR =
   '[data-test-id="conversation"][data-conversation-id], [data-test-id="conversation"] [data-conversation-id]';
 const RESEARCH_STEPS_SELECTOR = '.research-steps, [data-test-id="research-steps"]';
+const GENERATED_IMAGE_SELECTOR = 'generated-image, [data-testid="image-media-container"]';
 const DEEP_RESEARCH_LEGACY_PANEL_SELECTOR = "deep-research-immersive-panel";
 const DEEP_RESEARCH_ISLAND_PANEL_SELECTOR = '[data-testid="side-panel-deep-research-content"]';
 const DEEP_RESEARCH_CARD_SELECTOR = '[data-test-id="canvas-artifact-card"]';
@@ -545,6 +546,23 @@ async function extractUserImages(
 }
 
 /**
+ * Longest `img.alt` kept as an image attachment's `name` (`BinaryContent.identifier`).
+ * Gemini's island UI puts multi-kilobyte accessibility descriptions in `img.alt`; storing that as
+ * an attachment identifier bloats IndexedDB/CLI output and breaks viewer download filenames.
+ */
+const MAX_IMAGE_NAME_LENGTH = 120;
+
+function imageNameFromAlt(alt: string | null | undefined, fallback: string): string;
+function imageNameFromAlt(alt: string | null | undefined, fallback?: undefined): string | undefined;
+function imageNameFromAlt(alt: string | null | undefined, fallback?: string): string | undefined {
+  const trimmed = alt?.trim() ?? "";
+  if (!trimmed || trimmed.length > MAX_IMAGE_NAME_LENGTH || /[\r\n]/.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+/**
  * Extract images from assistant message using URL-only extraction.
  */
 async function extractAssistantImages(
@@ -555,7 +573,7 @@ async function extractAssistantImages(
   const seen = new Set<string>();
 
   // Extract generated image URLs.
-  const generatedImages = element.querySelectorAll("generated-image");
+  const generatedImages = element.querySelectorAll(GENERATED_IMAGE_SELECTOR);
   for (const genImg of generatedImages) {
     const imgElement = genImg.querySelector("img") as HTMLImageElement | null;
     if (!imgElement) continue;
@@ -567,7 +585,7 @@ async function extractAssistantImages(
     const url = await inlineBlobImage(imgElement, src, budget);
     files.push({
       url,
-      name: imgElement.alt || "generated-image",
+      name: imageNameFromAlt(imgElement.alt, "generated-image"),
       type: fileTypeOf(url),
     });
     log.info("[Gemini] Extracted generated image URL");
@@ -585,12 +603,12 @@ async function extractAssistantImages(
       continue;
     }
 
-    if (!img.closest("generated-image")) {
+    if (!img.closest(GENERATED_IMAGE_SELECTOR)) {
       seen.add(src);
       const url = await inlineBlobImage(img, src, budget);
       files.push({
         url,
-        name: img.alt || undefined,
+        name: imageNameFromAlt(img.alt),
         type: fileTypeOf(url),
       });
     }
@@ -703,11 +721,14 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
         }
 
         // An image is a file of the message (it is stored, and the viewer shows it among the
-        // attachments), not text: left in, turndown writes it as `![alt](src)`, and a `blob:`
-        // src means nothing outside the page.
-        contentClone.querySelectorAll("generated-image, img[src^='blob:']").forEach((el) => {
+        // attachments), not text: left in, turndown writes it as `![alt](src)` (along with any
+        // edit-image button chrome inside the island container), and a `blob:` src means nothing
+        // outside the page.
+        for (const el of Array.from(
+          contentClone.querySelectorAll(`${GENERATED_IMAGE_SELECTOR}, img[src^='blob:']`),
+        )) {
           el.remove();
-        });
+        }
 
         contentText = turndownService.turndown(contentClone);
       }

@@ -277,4 +277,28 @@ describe("Gemini island DOM extraction (HVN-204)", () => {
       { role: "assistant", content: "Much longer fallback response hidden off-screen." },
     ]);
   });
+
+  it("strips [data-testid='image-media-container'] and its edit button from assistant markdown while keeping the image file (HVN-206)", async () => {
+    const generatedUrl = "https://lh3.google.com/gg/IslandSyntheticImg=s1152-rw";
+    const doc = domOf(`
+      <body>
+        <section data-test-id="model-response">
+          <div data-model-response-turn-id="turn-island-image">
+            <p>Generated illustration:</p>
+            <div data-testid="image-media-container">
+              <img src="${generatedUrl}" alt="Synthetic illustration">
+              <button data-test-id="edit-image-button">Edit</button>
+            </div>
+          </div>
+        </section>
+      </body>
+    `);
+
+    const [assistant] = await withPage(doc, () => extractGeminiMessages());
+
+    expect(assistant.content).toBe("Generated illustration:");
+    expect(assistant.files).toEqual([
+      { url: generatedUrl, name: "Synthetic illustration", type: "image" },
+    ]);
+  });
 });

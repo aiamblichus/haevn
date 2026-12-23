@@ -18,20 +18,26 @@ import { buildMessageTree, type TreeNode } from "../shared/treeBuilder";
 import type { GeminiConversationData } from "./model";
 
 /**
- * The page's `src` for an uploaded image is a 512-pixel preview; the same link with `=s0` is the
- * full image (HVN-159). A link that already says a size, or has a query, is left as it is.
+ * The page's `src` for an uploaded or generated image without size parameters is a preview; the
+ * same link with `=s0` is the full image (HVN-159, HVN-206). A link that already says a size
+ * (such as `=s1152-rw`), or has a query, is left as it is.
  */
 function fullSizeUrl(url: string): string {
-  return /^https:\/\/lh3\.googleusercontent\.com\/gg\/[\w-]+$/.test(url) ? `${url}=s0` : url;
+  return /^https:\/\/lh3\.(?:googleusercontent|google)\.com\/gg\/[\w-]+$/.test(url)
+    ? `${url}=s0`
+    : url;
 }
 
 /**
  * Whether a link is kept as a link on purpose: not downloaded, not marked and not counted as a file
- * that failed. The extension sends the Google cookies to one host only, over https: an uploaded
- * image at lh3.googleusercontent.com (HVN-160). Every other link is a link: a search thumbnail on
- * gstatic.com, another googleusercontent host, http:, a redirect hop named as a file, a value with
- * no host. A blob: or data: link is not fetched either, but processExternalAssets handles it (a
- * data: URL is decoded, a blob: URL is marked), so it is not kept here.
+ * that failed. The extension sends the Google cookies only over https to two routes:
+ *   - an uploaded image at `lh3.googleusercontent.com` (HVN-160), and
+ *   - a generated image under `lh3.google.com/gg/` (HVN-206).
+ * Every other link stays a link: redirect hops (`lh3.google.com/rd-gg/...`), avatars
+ * (`lh3.google.com/a/...`, `/u/...`), search thumbnails on `gstatic.com`, other googleusercontent
+ * hosts, `http:`, lookalike hosts, or a value with no host. A `blob:` or `data:` link is not
+ * fetched either, but `processExternalAssets` handles it (a `data:` URL is decoded, a `blob:` URL
+ * is marked), so it is not kept here.
  */
 function isLinkOnly(url: string): boolean {
   let parsed: URL;
@@ -41,12 +47,16 @@ function isLinkOnly(url: string): boolean {
     return true;
   }
   if (parsed.protocol === "blob:" || parsed.protocol === "data:") return false;
-  return !(parsed.protocol === "https:" && parsed.hostname === "lh3.googleusercontent.com");
+  if (parsed.protocol !== "https:") return true;
+  if (parsed.hostname === "lh3.googleusercontent.com") return false;
+  if (parsed.hostname === "lh3.google.com" && parsed.pathname.startsWith("/gg/")) return false;
+  return true;
 }
 
 /**
- * Logs a link kept on a Google content host other than lh3 (HVN-169), so an upload that lands on
- * another host shows in the log. The host only: a signed link's path and query are private.
+ * Logs a link kept on a Google content host other than the allowed fetch routes (HVN-169,
+ * HVN-206), so an upload or generated image that lands on another host or path shows in the log.
+ * The host only: a signed link's path and query are private.
  */
 function logOtherGoogleHost(url: string): void {
   let host: string;
@@ -56,9 +66,15 @@ function logOtherGoogleHost(url: string): void {
     return;
   }
   if (host === "lh3.googleusercontent.com") return;
-  if (host !== "googleusercontent.com" && !host.endsWith(".googleusercontent.com")) return;
+  if (
+    host !== "lh3.google.com" &&
+    host !== "googleusercontent.com" &&
+    !host.endsWith(".googleusercontent.com")
+  ) {
+    return;
+  }
   log.info(
-    `[Gemini Transformer] Kept a link on ${host} as a link: only lh3.googleusercontent.com is fetched`,
+    `[Gemini Transformer] Kept a link on ${host} as a link: only lh3.googleusercontent.com and lh3.google.com generated images are fetched`,
   );
 }
 
@@ -113,8 +129,8 @@ export async function transformGeminiToHaevn(
       supportAllMediaTypes: false, // Gemini only supports images
       chatId: conversationId,
       messageId,
-      // The extension fetches an uploaded image itself, with the Google cookies: the same in the
-      // service worker and in the bulk-sync worker, and no tab (HVN-159)
+      // The extension fetches an uploaded or generated image itself, with the Google cookies: the
+      // same in the service worker and in the bulk-sync worker, and no tab (HVN-159, HVN-206)
       credentials: "include",
       media: options?.media,
     });

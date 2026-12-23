@@ -145,20 +145,41 @@ describe("a Gemini upload in the service worker (chrome.tabs present)", () => {
 });
 
 describe("the size a Gemini upload is stored at", () => {
-  it("asks for =s0 only on a /gg/ link that names no size", async () => {
+  it("asks for =s0 only on a /gg/ link that names no size (lh3.googleusercontent.com and lh3.google.com)", async () => {
     const fetchSpy = respondWith(200);
     vi.stubGlobal("fetch", fetchSpy);
     const sized = `${UPLOAD}=w512`;
     const queried = `${UPLOAD}?authuser=0`;
     const elsewhere = "https://lh3.googleusercontent.com/a/AvatarId";
+    const islandGenBare = "https://lh3.google.com/gg/IslandBare_123";
+    const islandGenSized = "https://lh3.google.com/gg/IslandSized_123=s1152-rw";
+    const islandGenQueried = "https://lh3.google.com/gg/IslandQueried_123?authuser=0";
 
-    await transformGeminiToHaevn(
-      conversation([{ url: UPLOAD }, { url: sized }, { url: queried }, { url: elsewhere }]),
+    const chat = await transformGeminiToHaevn(
+      conversation([
+        { url: UPLOAD },
+        { url: sized },
+        { url: queried },
+        { url: elsewhere },
+        { url: islandGenBare },
+        { url: islandGenSized },
+        { url: islandGenQueried },
+      ]),
     );
 
     expect(fetchSpy.mock.calls.map(([url]) => url).sort()).toEqual(
-      [`${UPLOAD}=s0`, sized, queried, elsewhere].sort(),
+      [
+        `${UPLOAD}=s0`,
+        sized,
+        queried,
+        elsewhere,
+        `${islandGenBare}=s0`,
+        islandGenSized,
+        islandGenQueried,
+      ].sort(),
     );
+    expect(fetchSpy.mock.calls.every(([, init]) => init?.credentials === "include")).toBe(true);
+    expect(countUnstoredMedia(chat)).toBe(0);
   });
 });
 
@@ -362,6 +383,9 @@ describe("a link kept on purpose (linkOnly)", () => {
       "https://lh3.googleusercontent.com@evil.test/gg/abc",
       "https://evil.test/lh3.googleusercontent.com/gg/abc",
       "https://evil-googleusercontent.com/gg/abc",
+      "https://lh3.google.com.evil.test/gg/abc",
+      "https://lh3.google.com@evil.test/gg/abc",
+      "https://evil.test/lh3.google.com/gg/abc",
     ];
 
     const chat = await transformGeminiToHaevn(
@@ -372,20 +396,30 @@ describe("a link kept on purpose (linkOnly)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("fetches only https://lh3.googleusercontent.com: every other host, and http:, is a link (HVN-160)", async () => {
+  it("fetches only https://lh3.googleusercontent.com and https://lh3.google.com/gg/: every other route and http: stays a link (HVN-160, HVN-206)", async () => {
     const fetchSpy = respondWith(200);
     vi.stubGlobal("fetch", fetchSpy);
     const links = [
-      // a real Google host, but not the one that answers with the upload
+      // a real Google host, but not an allowed image host
       "https://drive-thirdparty.googleusercontent.com/gg/AbC",
       "https://lh4.googleusercontent.com/gg/AbC",
       "https://googleusercontent.com/gg/AbC",
       // the redirect hop, named as a file: its cookies are for the chain, not for a file
       "https://lh3.google.com/rd-gg/AbC",
-      // the right host over the wrong scheme
+      // avatars and non-/gg/ paths on lh3.google.com stay linkOnly
+      "https://lh3.google.com/u/0/AbC",
+      "https://lh3.google.com/a/AvatarId",
+      "https://lh3.google.com/gg",
+      "https://lh3.google.com/gg-other/AbC",
+      // path traversal out of /gg/ is normalized by URL parsing and rejected
+      "https://lh3.google.com/gg/../rd-gg/AbC",
+      "https://lh3.google.com/gg/%2e%2e/rd-gg/AbC",
+      // the right hosts over the wrong scheme
       "http://lh3.googleusercontent.com/gg/AbC",
+      "http://lh3.google.com/gg/AbC",
       // no scheme and no host: nothing the extension can fetch
       "lh3.googleusercontent.com/gg/AbC",
+      "lh3.google.com/gg/AbC",
     ];
 
     const chat = await transformGeminiToHaevn(
@@ -395,6 +429,29 @@ describe("a link kept on purpose (linkOnly)", () => {
     expect(userFiles(chat)).toEqual(links.map((url) => ({ kind: "image-url", url })));
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(countUnstoredMedia(chat)).toBe(0);
+  });
+
+  it("logs the host, and not the path or query, when a non-/gg/ link on lh3.google.com is kept (HVN-206)", async () => {
+    const fetchSpy = respondWith(200);
+    vi.stubGlobal("fetch", fetchSpy);
+    const redirectHop = "https://lh3.google.com/rd-gg/AbC_REDIRECT?token=SECRETQUERY#SECRETFRAG";
+
+    await transformGeminiToHaevn(conversation([{ url: redirectHop, type: "image/jpeg" }]));
+
+    const infoLines = vi
+      .mocked(log.info)
+      .mock.calls.flat()
+      .map((arg) => String(arg));
+    const hostLines = infoLines.filter((line) => line.includes("lh3.google.com"));
+    expect(hostLines).toHaveLength(1);
+    expect(hostLines[0]).not.toContain("/rd-gg/");
+    const everything = [log.info, log.warn, log.error]
+      .flatMap((spy) => vi.mocked(spy).mock.calls.flat())
+      .map((arg) => String(arg))
+      .join("\n");
+    expect(everything).not.toContain("AbC_REDIRECT");
+    expect(everything).not.toContain("SECRET");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("logs the host, and not the address, of a link kept on another Google host (HVN-169)", async () => {
