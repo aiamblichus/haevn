@@ -36,6 +36,13 @@ const MODEL_RESPONSE_SELECTOR = 'model-response, [data-test-id="model-response"]
 const MESSAGE_ITEM_SELECTOR = `${USER_QUERY_SELECTOR}, ${MODEL_RESPONSE_SELECTOR}`;
 const RAIL_CONVERSATION_SELECTOR =
   '[data-test-id="conversation"][data-conversation-id], [data-test-id="conversation"] [data-conversation-id]';
+const RESEARCH_STEPS_SELECTOR = '.research-steps, [data-test-id="research-steps"]';
+const GENERATED_IMAGE_SELECTOR = 'generated-image, [data-testid="image-media-container"]';
+const DEEP_RESEARCH_LEGACY_PANEL_SELECTOR = "deep-research-immersive-panel";
+const DEEP_RESEARCH_ISLAND_PANEL_SELECTOR = '[data-testid="side-panel-deep-research-content"]';
+const DEEP_RESEARCH_CARD_SELECTOR = '[data-test-id="canvas-artifact-card"]';
+const DEEP_RESEARCH_PANEL_POLL_MS = 100;
+const DEEP_RESEARCH_PANEL_TIMEOUT_MS = 4000;
 
 function isUserQuery(el: Element): boolean {
   return (
@@ -149,13 +156,63 @@ function extractThinkingMarkdown(thinkingEl: HTMLElement): string {
   return normalizeThinkingUiText(rawText);
 }
 
-/**
- * Extract the deep research report markdown from the immersive panel.
- * Gemini renders the full research document in a <deep-research-immersive-panel>
- * sibling to the chat window, separate from the <model-response> elements.
- */
-function extractDeepResearchReport(): string {
-  const immersivePanel = document.querySelector("deep-research-immersive-panel");
+function stripIslandHiddenAndActionChrome(clone: HTMLElement): void {
+  for (const el of Array.from(
+    clone.querySelectorAll(
+      `[hidden], [aria-hidden='true'], [style*='display: none'], ${SCREEN_READER_ONLY}`,
+    ),
+  )) {
+    el.remove();
+  }
+
+  // Strip island UI chrome: rendered list markers, inline citation buttons, table dividers, and
+  // action bars. Keep code-block headers intact so the Turndown code-block rule can read the
+  // language label and discard the toolbar itself.
+  for (const el of Array.from(
+    clone.querySelectorAll(
+      '[data-hide-from-message-actions], [data-testid="chat-response-action-bar"]',
+    ),
+  )) {
+    if (
+      el.hasAttribute("data-suppress-highlight-to-ask") &&
+      el.closest('[data-testid="code-block"]')
+    ) {
+      continue;
+    }
+    el.remove();
+  }
+}
+
+function findIslandDeepResearchBody(panel: Element): HTMLElement | null {
+  const candidates = Array.from(panel.querySelectorAll("[data-inline-copy-host]")) as HTMLElement[];
+  return (
+    candidates.find(
+      (el) =>
+        !el.closest('[data-testid="thought-accordion"], [id$="-sources"]') &&
+        (el.textContent?.trim() ?? "") !== "",
+    ) ?? null
+  );
+}
+
+function bodyStartsWithHeading(body: string, title: string): boolean {
+  const normalize = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+  const target = normalize(title);
+  if (!target) return false;
+
+  const lines = body.trimStart().split("\n");
+  const firstLine = lines[0]?.trim() ?? "";
+  const atxMatch = firstLine.match(/^#{1,6}\s+(.*?)(?:\s+#+\s*)?$/);
+  if (atxMatch && normalize(atxMatch[1]) === target) return true;
+
+  // Turndown defaults to setext headings (Title\n=== or Title\n---) for <h1> and <h2>.
+  const secondLine = lines[1]?.trim() ?? "";
+  if (/^[=-]{3,}$/.test(secondLine) && normalize(firstLine) === target) return true;
+
+  return false;
+}
+
+function extractLegacyDeepResearchReport(): string {
+  const immersivePanel = document.querySelector(DEEP_RESEARCH_LEGACY_PANEL_SELECTOR);
   if (!immersivePanel) return "";
 
   const markdownEl = immersivePanel.querySelector(
@@ -165,13 +222,85 @@ function extractDeepResearchReport(): string {
 
   const clone = markdownEl.cloneNode(true) as HTMLElement;
   // Remove any Gemini UI chrome that may be embedded in the report DOM.
-  for (const el of clone.querySelectorAll(
-    "button, mat-icon, [role='button'], canvas-create-button-container",
+  for (const el of Array.from(
+    clone.querySelectorAll("button, mat-icon, [role='button'], canvas-create-button-container"),
   )) {
     el.remove();
   }
 
   return turndownService.turndown(clone).trim();
+}
+
+function getIslandDeepResearchSnapshot(): string {
+  const panel = document.querySelector(DEEP_RESEARCH_ISLAND_PANEL_SELECTOR);
+  if (!panel) return "";
+
+  const bodyEl = findIslandDeepResearchBody(panel);
+  if (!bodyEl) return "";
+
+  const title =
+    panel.querySelector('h1[data-testid="deep-research-report-title"]')?.textContent?.trim() ?? "";
+  const bodyText = bodyEl.textContent?.trim() ?? "";
+  if (!bodyText) return "";
+
+  return `${title}\0${bodyText}`;
+}
+
+function extractIslandDeepResearchReport(): string {
+  const panel = document.querySelector(DEEP_RESEARCH_ISLAND_PANEL_SELECTOR);
+  if (!panel) return "";
+
+  const bodyEl = findIslandDeepResearchBody(panel);
+  if (!bodyEl) return "";
+
+  const clone = bodyEl.cloneNode(true) as HTMLElement;
+  stripIslandHiddenAndActionChrome(clone);
+  for (const el of Array.from(
+    clone.querySelectorAll("button, mat-icon, [role='button'], canvas-create-button-container"),
+  )) {
+    el.remove();
+  }
+
+  const body = turndownService.turndown(clone).trim();
+  if (!body) return "";
+
+  const title =
+    panel.querySelector('h1[data-testid="deep-research-report-title"]')?.textContent?.trim() ?? "";
+  if (title && !bodyStartsWithHeading(body, title)) {
+    return `# ${title}\n\n${body}`;
+  }
+  return body;
+}
+
+/**
+ * Extract the deep research report markdown from either the legacy immersive panel
+ * (`<deep-research-immersive-panel>`) or the new island split-layout side panel
+ * (`[data-testid="side-panel-deep-research-content"]`).
+ */
+function extractDeepResearchReport(): string {
+  if (document.querySelector(DEEP_RESEARCH_LEGACY_PANEL_SELECTOR)) {
+    return extractLegacyDeepResearchReport();
+  }
+  return extractIslandDeepResearchReport();
+}
+
+async function waitForIslandDeepResearchReport(
+  previousSnapshot: string | null,
+): Promise<{ report: string; snapshot: string } | null> {
+  const tryExtract = (): { report: string; snapshot: string } | null => {
+    const snapshot = getIslandDeepResearchSnapshot();
+    if (!snapshot || snapshot === previousSnapshot) return null;
+    const report = extractIslandDeepResearchReport();
+    return report ? { report, snapshot } : null;
+  };
+
+  const startTime = Date.now();
+  while (Date.now() - startTime < DEEP_RESEARCH_PANEL_TIMEOUT_MS) {
+    const found = tryExtract();
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, DEEP_RESEARCH_PANEL_POLL_MS));
+  }
+  return tryExtract();
 }
 
 // Platform Detection
@@ -417,6 +546,23 @@ async function extractUserImages(
 }
 
 /**
+ * Longest `img.alt` kept as an image attachment's `name` (`BinaryContent.identifier`).
+ * Gemini's island UI puts multi-kilobyte accessibility descriptions in `img.alt`; storing that as
+ * an attachment identifier bloats IndexedDB/CLI output and breaks viewer download filenames.
+ */
+const MAX_IMAGE_NAME_LENGTH = 120;
+
+function imageNameFromAlt(alt: string | null | undefined, fallback: string): string;
+function imageNameFromAlt(alt: string | null | undefined, fallback?: undefined): string | undefined;
+function imageNameFromAlt(alt: string | null | undefined, fallback?: string): string | undefined {
+  const trimmed = alt?.trim() ?? "";
+  if (!trimmed || trimmed.length > MAX_IMAGE_NAME_LENGTH || /[\r\n]/.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+/**
  * Extract images from assistant message using URL-only extraction.
  */
 async function extractAssistantImages(
@@ -427,7 +573,7 @@ async function extractAssistantImages(
   const seen = new Set<string>();
 
   // Extract generated image URLs.
-  const generatedImages = element.querySelectorAll("generated-image");
+  const generatedImages = element.querySelectorAll(GENERATED_IMAGE_SELECTOR);
   for (const genImg of generatedImages) {
     const imgElement = genImg.querySelector("img") as HTMLImageElement | null;
     if (!imgElement) continue;
@@ -439,7 +585,7 @@ async function extractAssistantImages(
     const url = await inlineBlobImage(imgElement, src, budget);
     files.push({
       url,
-      name: imgElement.alt || "generated-image",
+      name: imageNameFromAlt(imgElement.alt, "generated-image"),
       type: fileTypeOf(url),
     });
     log.info("[Gemini] Extracted generated image URL");
@@ -457,12 +603,12 @@ async function extractAssistantImages(
       continue;
     }
 
-    if (!img.closest("generated-image")) {
+    if (!img.closest(GENERATED_IMAGE_SELECTOR)) {
       seen.add(src);
       const url = await inlineBlobImage(img, src, budget);
       files.push({
         url,
-        name: img.alt || undefined,
+        name: imageNameFromAlt(img.alt),
         type: fileTypeOf(url),
       });
     }
@@ -486,6 +632,7 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
     // Track whether we've passed a deep-research plan response so we can attach
     // the report to the *completion* response that follows it, not the plan itself.
     let deepResearchPlanSeen = false;
+    let lastIslandReportSnapshot: string | null = null;
 
     for (const item of messageItems) {
       const isUser = isUserQuery(item);
@@ -561,37 +708,27 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
           el.remove();
         });
 
-        // Also remove any hidden elements that Gemini might use for metadata or duplication
-        const hiddenElements = contentClone.querySelectorAll(
-          `[hidden], [aria-hidden='true'], [style*='display: none'], ${SCREEN_READER_ONLY}`,
-        );
-        hiddenElements.forEach((el) => {
-          el.remove();
-        });
+        stripIslandHiddenAndActionChrome(contentClone);
 
-        // Strip island UI chrome: rendered list markers, inline citation buttons, and action bars.
-        // Keep code-block headers intact so the Turndown code-block rule can read the language
-        // label and discard the toolbar itself.
-        contentClone
-          .querySelectorAll(
-            '[data-hide-from-message-actions], [data-testid="chat-response-action-bar"]',
-          )
-          .forEach((el) => {
-            if (
-              el.hasAttribute("data-suppress-highlight-to-ask") &&
-              el.closest('[data-testid="code-block"]')
-            ) {
-              return;
-            }
-            el.remove();
-          });
+        // Strip Deep Research plan confirmation button chrome (e.g. "Edit plan", "Start research",
+        // and expand/collapse toggles) so button labels do not leak into the plan message.
+        for (const el of Array.from(
+          contentClone.querySelectorAll(
+            '[data-test-id="action-button-wrapper"], [data-test-id="toggle-description-expansion-button"]',
+          ),
+        )) {
+          el.remove();
+        }
 
         // An image is a file of the message (it is stored, and the viewer shows it among the
-        // attachments), not text: left in, turndown writes it as `![alt](src)`, and a `blob:`
-        // src means nothing outside the page.
-        contentClone.querySelectorAll("generated-image, img[src^='blob:']").forEach((el) => {
+        // attachments), not text: left in, turndown writes it as `![alt](src)` (along with any
+        // edit-image button chrome inside the island container), and a `blob:` src means nothing
+        // outside the page.
+        for (const el of Array.from(
+          contentClone.querySelectorAll(`${GENERATED_IMAGE_SELECTOR}, img[src^='blob:']`),
+        )) {
           el.remove();
-        });
+        }
 
         contentText = turndownService.turndown(contentClone);
       }
@@ -602,18 +739,50 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
       }
 
       // Deep research: Gemini shows the research in two model-responses:
-      //   1. Plan response — has `.research-steps` (the research questions/outline)
-      //   2. Completion response — no `.research-steps`, follows the plan
-      // The actual report lives in <deep-research-immersive-panel>, which is only
-      // present after research completes. Attach it to the completion response.
+      //   1. Plan response — has `.research-steps` (legacy) or `[data-test-id="research-steps"]`
+      //      (island) with the research questions/outline.
+      //   2. Completion response — follows the plan without research steps.
+      // On legacy UI, the report lives in <deep-research-immersive-panel>. On the island UI, the
+      // split layout panel starts closed and empty until the completion turn's
+      // `[data-test-id="canvas-artifact-card"]` button is clicked.
       if (isModel) {
-        if (item.querySelector(".research-steps")) {
+        if (item.querySelector(RESEARCH_STEPS_SELECTOR)) {
           deepResearchPlanSeen = true;
-        } else if (
-          deepResearchPlanSeen &&
-          document.querySelector("deep-research-immersive-panel")
-        ) {
-          const reportContent = extractDeepResearchReport();
+        } else if (deepResearchPlanSeen) {
+          let reportContent = "";
+          if (document.querySelector(DEEP_RESEARCH_LEGACY_PANEL_SELECTOR)) {
+            reportContent = extractDeepResearchReport();
+          } else {
+            const currentSnapshot = getIslandDeepResearchSnapshot();
+            const existingReport =
+              currentSnapshot && currentSnapshot !== lastIslandReportSnapshot
+                ? extractIslandDeepResearchReport()
+                : "";
+            if (existingReport) {
+              reportContent = existingReport;
+              lastIslandReportSnapshot = currentSnapshot;
+            } else {
+              const cardButton = item.querySelector(
+                DEEP_RESEARCH_CARD_SELECTOR,
+              ) as HTMLElement | null;
+              if (cardButton) {
+                try {
+                  cardButton.click();
+                  const mounted = await waitForIslandDeepResearchReport(lastIslandReportSnapshot);
+                  if (mounted) {
+                    reportContent = mounted.report;
+                    lastIslandReportSnapshot = mounted.snapshot;
+                  } else {
+                    log.warn(
+                      "[Gemini] Deep research report panel did not mount within timeout after clicking card",
+                    );
+                  }
+                } catch (err) {
+                  log.warn("[Gemini] Failed to open deep research report panel:", err);
+                }
+              }
+            }
+          }
           if (reportContent) {
             log.info(`[Gemini] Appending deep research report (${reportContent.length} chars)`);
             contentText = contentText ? `${contentText}\n\n---\n\n${reportContent}` : reportContent;

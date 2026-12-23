@@ -201,6 +201,62 @@ describe("the extractor, on a page with a generated image", () => {
 
     expect(assistant.files.map((f) => f.url)).toEqual([remote]);
   });
+
+  it("extracts island [data-testid='image-media-container'] images, strips markdown/edit button chrome, and falls back oversized alt text (HVN-206)", async () => {
+    const generatedUrl = "https://lh3.google.com/gg/SyntheticToken123=s1152-rw";
+    const longAlt = "Detailed synthetic image description ".repeat(145); // > 5 KB
+    expect(longAlt.length).toBeGreaterThan(5000);
+
+    const html = `
+      <section data-test-id="user-query">
+        <div data-testid="user-prompt-content"><p>Generate a botanical diagram.</p></div>
+      </section>
+      <section data-test-id="model-response">
+        <div data-model-response-turn-id="turn-img-1">
+          <p>Here is your botanical diagram.</p>
+          <div data-testid="image-media-container">
+            <img src="${generatedUrl}" alt="${longAlt}">
+            <button data-test-id="edit-image-button">Edit</button>
+          </div>
+        </div>
+      </section>
+    `;
+
+    const [, assistant] = await extract(pageWith(html));
+
+    expect(assistant.files).toEqual([
+      { url: generatedUrl, name: "generated-image", type: "image" },
+    ]);
+    expect(assistant.content).toBe("Here is your botanical diagram.");
+    expect(assistant.content).not.toContain("![");
+    expect(assistant.content).not.toContain("lh3.google.com");
+    expect(assistant.content).not.toContain("Edit");
+  });
+
+  it("keeps a short alt on island image-media-container and falls back on multiline alt (HVN-206)", async () => {
+    const urlA = "https://lh3.google.com/gg/ShortAltToken=s1152-rw";
+    const urlB = "https://lh3.google.com/gg/MultiLineAltToken=s1152-rw";
+
+    const html = `
+      <section data-test-id="model-response">
+        <div data-model-response-turn-id="turn-img-2">
+          <div data-testid="image-media-container">
+            <img src="${urlA}" alt="Botanical sketch">
+          </div>
+          <div data-testid="image-media-container">
+            <img src="${urlB}" alt="Line one&#10;Line two">
+          </div>
+        </div>
+      </section>
+    `;
+
+    const [assistant] = await extract(pageWith(html));
+
+    expect(assistant.files).toEqual([
+      { url: urlA, name: "Botanical sketch", type: "image" },
+      { url: urlB, name: "generated-image", type: "image" },
+    ]);
+  });
 });
 
 describe("the extractor, on a user turn", () => {
@@ -287,6 +343,34 @@ describe("a data: image in a bulk sync (a Web Worker: a tab id, and no chrome.ta
     );
     expect(image?.content).toMatchObject({ kind: "image-url", url: BLOB_A });
     expect(fs.files()).toEqual([]);
+  });
+
+  it("downloads an island https://lh3.google.com/gg/... generated image to OPFS with cookies (HVN-206)", async () => {
+    const generatedUrl = "https://lh3.google.com/gg/SyntheticGenToken=s1152-rw";
+    const fetchSpy = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(PNG_BYTES, { status: 200, headers: { "content-type": "image/png" } }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      const chat = await transformGeminiToHaevn(chatWithImage(generatedUrl), 7);
+
+      const response = chat.messages[chat.currentId].message[0];
+      if (response.kind !== "response") throw new Error("expected a response");
+      const image = response.parts.find(
+        (p): p is ImageResponsePart => p.part_kind === "image-response",
+      );
+      const content = image?.content as BinaryContent;
+      expect(content.kind).toBe("binary");
+      expect(content.data).toMatch(/^media\/conv-1\/.+_0\.png$/);
+      expect(content.media_type).toBe("image/png");
+      expect(fs.files()).toEqual([content.data]);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0][0]).toBe(generatedUrl);
+      expect(fetchSpy.mock.calls[0][1]?.credentials).toBe("include");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
