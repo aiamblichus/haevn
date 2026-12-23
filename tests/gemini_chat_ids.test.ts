@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractGeminiChatIds, geminiChatIdOf } from "../src/providers/gemini/extractor";
 import { geminiProvider } from "../src/providers/gemini/provider";
@@ -116,7 +117,7 @@ function stubGemini(options: {
   vi.stubGlobal("document", {
     scripts: scripts.map((textContent) => ({ textContent })),
     querySelectorAll: (selector: string) =>
-      selector === '[data-test-id="conversation"][data-conversation-id]'
+      selector.includes('[data-test-id="conversation"][data-conversation-id]')
         ? rail.map((id) => sidebarEntry({ "data-conversation-id": id }))
         : [],
   });
@@ -298,6 +299,62 @@ describe("extractGeminiChatIds lists chats through the list RPC (HVN-16)", () =>
       rail: [chatId(1), chatId(2)],
       responses: [page([chatId(1), chatId(2), chatId(3)], null)],
     });
+    await expect(extractGeminiChatIds()).resolves.toHaveLength(3);
+  });
+
+  it("counts new island sidebar entries and ignores header action buttons with data-conversation-id (HVN-204)", async () => {
+    const req = createRequire(createRequire(import.meta.url).resolve("turndown"));
+    const html = `
+      <html><body>
+        <script>window.WIZ_global_data = {"SNlM0e":"${AT_TOKEN}"};</script>
+        <header>
+          <button data-test-id="conversation-actions-menu-icon-button" data-conversation-id="${chatId(99)}">Menu</button>
+        </header>
+        <nav>
+          <div data-test-id="conversation">
+            <a data-conversation-id="${chatId(1)}" href="/u/1/app/0000000000000001">
+              <span data-test-id="conversation-title">First</span>
+            </a>
+          </div>
+          <div data-test-id="conversation">
+            <a data-conversation-id="${chatId(2)}" href="/u/1/app/0000000000000002">
+              <span data-test-id="conversation-title">Second</span>
+            </a>
+          </div>
+          <div data-test-id="conversation" data-conversation-id="${chatId(3)}">
+            <span class="conversation-title">Legacy third</span>
+          </div>
+        </nav>
+      </body></html>
+    `;
+    const win = req("@mixmark-io/domino").createWindow(html, "https://gemini.google.com/u/1/app");
+    const list = Object.getPrototypeOf(win.document.body.querySelectorAll("div"));
+    list.forEach ??= Array.prototype.forEach;
+    list[Symbol.iterator] ??= Array.prototype[Symbol.iterator];
+    // domino does not implement the HTMLDocument.scripts collection getter
+    Object.defineProperty(win.document, "scripts", {
+      value: Array.from(win.document.querySelectorAll("script")),
+      configurable: true,
+    });
+
+    vi.stubGlobal("document", win.document);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(page([chatId(1), chatId(2)], null), { status: 200 })),
+    );
+
+    // 3 sidebar conversations (2 island + 1 legacy), while the header button (chatId 99) is ignored:
+    // RPC returning 2 chats should report sidebar shows 3 (not 4).
+    const err = await failureOf(extractGeminiChatIds());
+    expect(err.message).toMatch(/holds 2 chats but the sidebar shows 3/);
+
+    // RPC returning 3 chats passes even though the header button carries a 4th conversation id.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(page([chatId(1), chatId(2), chatId(3)], null), { status: 200 }),
+      ),
+    );
     await expect(extractGeminiChatIds()).resolves.toHaveLength(3);
   });
 });

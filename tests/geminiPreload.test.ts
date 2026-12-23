@@ -246,3 +246,131 @@ describe("a page with 10 turns or more", () => {
     expect(run.questions).toEqual(range(15, 24));
   });
 });
+
+// ─── New React/StyleX island scrollport (HVN-204) ────────────────────────────────────────────
+
+const islandTurn = (n: number) => `
+  <div class="island-turn">
+    <section data-test-id="user-query" data-turn-content-visibility="auto">
+      <div data-testid="user-prompt-bubble">
+        <div data-testid="user-prompt-content"><p>Question ${n}</p></div>
+      </div>
+    </section>
+    <section data-test-id="model-response" data-turn-content-visibility="auto">
+      <div data-model-response-turn-id="turn-${n}"><p>Answer ${n}.</p></div>
+      <div data-testid="chat-response-action-bar"><button>Copy</button></div>
+    </section>
+  </div>`;
+
+const islandTurns = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => islandTurn(from + i)).join("");
+
+interface IslandRun extends Run {
+  mainScrolls: number;
+}
+
+/**
+ * An island chat with `total` turns, showing the last `shown` inside `div[data-chat-scrollport]`
+ * nested inside a non-scrollable `<main class="chat-app">`. There is no `mat-progress-bar`; when
+ * older turns remain, `div[data-testid="older-turns-placeholder"]` sits above turn 0 and setting
+ * `scrollTop = 0` prepends `page` older turns after `loadMs`.
+ */
+async function extractIslandChat(opts: {
+  total: number;
+  shown: number;
+  page?: number;
+  loadMs?: number;
+  alwaysMore?: boolean;
+}): Promise<IslandRun> {
+  const { total, shown, page = 10, loadMs = 450, alwaysMore = false } = opts;
+  let oldest = total - shown + 1;
+  const placeholderHtml =
+    oldest > 1 || alwaysMore ? '<div data-testid="older-turns-placeholder"></div>' : "";
+  const doc = domOf(
+    `<body><main class="chat-app"><div data-chat-scrollport="true">${placeholderHtml}${islandTurns(oldest, total)}</div></main></body>`,
+  );
+  const mainEl = doc.querySelector("main") as HTMLElement;
+  const scroller = doc.querySelector("[data-chat-scrollport]") as HTMLElement;
+  let scrolls = 0;
+  let mainScrolls = 0;
+
+  Object.defineProperty(mainEl, "scrollTop", {
+    get: () => 0,
+    set: () => {
+      mainScrolls++;
+    },
+  });
+
+  Object.defineProperty(scroller, "scrollTop", {
+    get: () => 0,
+    set: () => {
+      scrolls++;
+      if (oldest <= 1 && !alwaysMore) return;
+      setTimeout(() => {
+        const n = alwaysMore ? 1 : Math.min(page, oldest - 1);
+        const from = alwaysMore ? oldest - 1 : oldest - n;
+        const holder = doc.createElement("div");
+        holder.innerHTML = islandTurns(from, oldest - 1);
+        const placeholder = scroller.querySelector('[data-testid="older-turns-placeholder"]');
+        const insertBeforeNode = placeholder ? placeholder.nextSibling : scroller.firstChild;
+        while (holder.firstChild) scroller.insertBefore(holder.firstChild, insertBeforeNode);
+        oldest = from;
+        if (oldest <= 1 && !alwaysMore) {
+          placeholder?.remove();
+        }
+      }, loadMs);
+    },
+  });
+
+  return await withPage(doc, async () => {
+    const started = Date.now();
+    const run = extractGeminiConversationData();
+    await vi.runAllTimersAsync();
+    const data = await run;
+    return {
+      ms: Date.now() - started,
+      scrolls,
+      mainScrolls,
+      questions: data.messages
+        .filter((m) => m.role === "user")
+        .map((m) => String(m.content).replace("Question ", "")),
+    };
+  });
+}
+
+describe("new island scrollport preload (HVN-204)", () => {
+  it("skips upward preload when fewer than 10 turns are rendered", async () => {
+    const run = await extractIslandChat({ total: 9, shown: 9 });
+
+    expect(run.scrolls).toBe(0);
+    expect(run.mainScrolls).toBe(0);
+    expect(run.ms).toBe(0);
+    expect(run.questions).toEqual(range(1, 9));
+  });
+
+  it("stops after one scroll round when 10 turns are shown and no older turns arrive", async () => {
+    const run = await extractIslandChat({ total: 10, shown: 10 });
+
+    expect(run.scrolls).toBe(1);
+    expect(run.mainScrolls).toBe(0);
+    expect(run.ms).toBe(2500);
+    expect(run.questions).toEqual(range(1, 10));
+  });
+
+  it("loads all older pages on [data-chat-scrollport] without mat-progress-bar and stops cleanly", async () => {
+    const run = await extractIslandChat({ total: 24, shown: 10 });
+
+    expect(run.questions).toEqual(range(1, 24));
+    expect(run.mainScrolls).toBe(0);
+    // rounds: 10 -> 20, 20 -> 24, then one verification round with no growth
+    expect(run.scrolls).toBe(3);
+  });
+
+  it("still caps at 40 rounds when the island scrollport always loads more", async () => {
+    const run = await extractIslandChat({ total: 12, shown: 10, alwaysMore: true });
+
+    expect(run.scrolls).toBe(40);
+    expect(run.mainScrolls).toBe(0);
+    expect(run.questions.length).toBe(10 + 40);
+  });
+});

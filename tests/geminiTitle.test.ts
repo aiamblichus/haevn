@@ -145,6 +145,29 @@ describe("a tab title that is only the product's name", () => {
     expect(await titleOf("Google Gemini", selected + PROMPT("Make it wider"))).toBe("Selected");
   });
 
+  it("falls through to the island sidebar entry matching this chat, active entry, or first prompt (HVN-204)", async () => {
+    const islandSide = (href: string, title: string, active = false) =>
+      `<div data-test-id="conversation"><a data-conversation-id="c_0000000000000001" href="${href}"${active ? ' aria-current="page"' : ""}><span data-test-id="conversation-title">${title}</span></a></div>`;
+    const islandPrompt = (text: string) => `
+      <section data-test-id="user-query">
+        <div data-testid="user-prompt-bubble">
+          <div data-testid="user-prompt-content"><p>${text}</p></div>
+        </div>
+      </section>`;
+
+    const sidebar = `${islandSide("/u/1/app/zzz", "Other chat")}${islandSide("/u/1/app/abc?pli=1", "Island matched")}`;
+    expect(await titleOf("Google Gemini", sidebar + islandPrompt("Fallback prompt"))).toBe(
+      "Island matched",
+    );
+
+    const active = islandSide("/u/1/app/other", "Island active", true);
+    expect(await titleOf("Google Gemini", active + islandPrompt("Fallback prompt"))).toBe(
+      "Island active",
+    );
+
+    expect(await titleOf("Google Gemini", islandPrompt("Fallback prompt"))).toBe("Fallback prompt");
+  });
+
   it("ends in 'Untitled Gemini Conversation' on a page with nothing at all", async () => {
     expect(await titleOf("Google Gemini", "")).toBe("Untitled Gemini Conversation");
   });
@@ -228,6 +251,12 @@ describe("the cap on the stored title (HVN-161)", () => {
       `<div data-test-id="conversation" href="/app/abc"><span class="conversation-title">${t}</span></div>`;
     const selected = (t: string) =>
       `<div data-test-id="conversation" class="selected"><span class="conversation-title">${t}</span></div>`;
+    const islandSide = (t: string) =>
+      `<div data-test-id="conversation"><a href="/u/1/app/abc"><span data-test-id="conversation-title">${t}</span></a></div>`;
+    const islandActive = (t: string) =>
+      `<div data-test-id="conversation"><a aria-current="page" href="/u/1/app/other"><span data-test-id="conversation-title">${t}</span></a></div>`;
+    const islandPrompt = (t: string) =>
+      `<section data-test-id="user-query"><div data-testid="user-prompt-content"><p>${t}</p></div></section>`;
 
     // the tab's title
     expect(await titleOf(`${long} - Google Gemini`)).toBe(cut);
@@ -237,6 +266,10 @@ describe("the cap on the stored title (HVN-161)", () => {
     expect(await titleOf("Google Gemini", selected(long))).toBe(cut);
     // the first prompt, which used to be a hard cut at 100 and is now a cut on a word
     expect(await titleOf("Google Gemini", PROMPT(long))).toBe(cut);
+    // the island UI fallbacks
+    expect(await titleOf("Google Gemini", islandSide(long))).toBe(cut);
+    expect(await titleOf("Google Gemini", islandActive(long))).toBe(cut);
+    expect(await titleOf("Google Gemini", islandPrompt(long))).toBe(cut);
   });
 
   it("stores the capped title, and leaves a title that fits alone", async () => {

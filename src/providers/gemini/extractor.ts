@@ -11,6 +11,13 @@ import type { GeminiConversationData, GeminiFileInfo, GeminiMessage } from "./mo
 // lib has no `require`, so declare the little of each that is used here.
 declare function require(id: "turndown"): new () => {
   use(plugin: unknown): void;
+  addRule(
+    key: string,
+    rule: {
+      filter: (node: Node) => boolean;
+      replacement: (content: string, node: Node, options: { fence: string }) => string;
+    },
+  ): void;
   turndown(node: Node | string): string;
 };
 declare function require(id: "@joplin/turndown-plugin-gfm"): { gfm: unknown };
@@ -24,10 +31,76 @@ export interface ExportOptions {
   format?: "json" | "markdown";
 }
 
+const USER_QUERY_SELECTOR = 'user-query, [data-test-id="user-query"]';
+const MODEL_RESPONSE_SELECTOR = 'model-response, [data-test-id="model-response"]';
+const MESSAGE_ITEM_SELECTOR = `${USER_QUERY_SELECTOR}, ${MODEL_RESPONSE_SELECTOR}`;
+const RAIL_CONVERSATION_SELECTOR =
+  '[data-test-id="conversation"][data-conversation-id], [data-test-id="conversation"] [data-conversation-id]';
+
+function isUserQuery(el: Element): boolean {
+  return (
+    el.tagName.toLowerCase() === "user-query" || el.getAttribute("data-test-id") === "user-query"
+  );
+}
+
+function isModelResponse(el: Element): boolean {
+  return (
+    el.tagName.toLowerCase() === "model-response" ||
+    el.getAttribute("data-test-id") === "model-response"
+  );
+}
+
+function extractCodeBlockLanguage(codeBlockEl: Element, codeEl: Element): string {
+  const header = codeBlockEl.querySelector("[data-suppress-highlight-to-ask]");
+  if (header) {
+    const langSpan = Array.from(header.querySelectorAll("span")).find(
+      (span) => !span.closest("button, [role='button']") && (span.textContent?.trim() ?? "") !== "",
+    );
+    const raw = langSpan?.textContent?.trim() ?? "";
+    if (raw && !/^code\s+snippet$/i.test(raw) && !/\s/.test(raw)) {
+      return raw;
+    }
+  }
+  const className = codeEl.getAttribute("class") || "";
+  return className.match(/language-(\S+)/)?.[1] ?? "";
+}
+
+function findCodeContentElement(codeBlockEl: Element): Element | null {
+  return (
+    codeBlockEl.querySelector('[data-testid="code-content"]') ??
+    codeBlockEl.querySelector("pre code") ??
+    codeBlockEl.querySelector("pre")
+  );
+}
+
 const turndownService = new TurndownService();
 const turndownPluginGfm = require("@joplin/turndown-plugin-gfm");
 const gfm = turndownPluginGfm.gfm;
 turndownService.use(gfm);
+turndownService.addRule("geminiCodeBlock", {
+  filter: (node) => {
+    if (node.nodeType !== 1) return false;
+    const el = node as Element;
+    return el.getAttribute("data-testid") === "code-block" && Boolean(findCodeContentElement(el));
+  },
+  replacement: (_content, node, options) => {
+    const el = node as Element;
+    const codeEl = findCodeContentElement(el);
+    if (!codeEl) return "";
+    const language = extractCodeBlockLanguage(el, codeEl);
+    const code = (codeEl.textContent ?? "").replace(/\r\n/g, "\n").replace(/\n$/, "");
+    const fenceChar = options.fence.charAt(0) || "`";
+    let fenceSize = 3;
+    for (const match of code.matchAll(new RegExp(`^ {0,3}${fenceChar}{3,}`, "gm"))) {
+      const count = match[0].trim().length;
+      if (count >= fenceSize) {
+        fenceSize = count + 1;
+      }
+    }
+    const fence = fenceChar.repeat(fenceSize);
+    return `\n\n${fence}${language}\n${code}\n${fence}\n\n`;
+  },
+});
 
 function normalizeThinkingUiText(text: string): string {
   if (!text) return "";
@@ -72,7 +145,7 @@ function extractThinkingMarkdown(thinkingEl: HTMLElement): string {
   if (markdown) return normalizeThinkingUiText(markdown);
 
   // Fallback to text extraction if markdown conversion is empty.
-  const rawText = clone.innerText?.trim() || "";
+  const rawText = clone.textContent?.trim() || "";
   return normalizeThinkingUiText(rawText);
 }
 
@@ -207,27 +280,32 @@ function readGeminiConversationTitle(): string {
   const chatId = window.location.pathname.match(/\/app\/([^/?]+)/)?.[1];
   if (chatId) {
     const conversationLinks = Array.from(
-      document.querySelectorAll('[data-test-id="conversation"][href]'),
+      document.querySelectorAll(
+        '[data-test-id="conversation"][href], [data-test-id="conversation"] a[href]',
+      ),
     ) as HTMLAnchorElement[];
     const matchedConversation = conversationLinks.find((link) => {
       const href = link.getAttribute("href") || "";
-      return href === `/app/${chatId}` || href.endsWith(`/app/${chatId}`);
+      const hrefPath = href.split(/[?#]/)[0].replace(/\/$/, "");
+      return hrefPath === `/app/${chatId}` || hrefPath.endsWith(`/app/${chatId}`);
     });
     const matchedTitle = matchedConversation
-      ?.querySelector(".conversation-title")
+      ?.querySelector('.conversation-title, [data-test-id="conversation-title"]')
       ?.textContent?.trim();
     if (matchedTitle) return matchedTitle;
   }
 
-  // Tertiary: Legacy selected selector (older Gemini UIs).
-  const legacySelectedTitle = document
-    .querySelector('div[data-test-id="conversation"].selected .conversation-title')
+  // Tertiary: Active / selected sidebar entry (new island UI and legacy Angular UI).
+  const selectedTitle = document
+    .querySelector(
+      'div[data-test-id="conversation"] a[aria-current="page"] [data-test-id="conversation-title"], div[data-test-id="conversation"].selected .conversation-title',
+    )
     ?.textContent?.trim();
-  if (legacySelectedTitle) return legacySelectedTitle;
+  if (selectedTitle) return selectedTitle;
 
   // Final fallback: Generate title from first user message (userscript's logic)
   const firstUserQuery = document.querySelector(
-    "user-query div.query-content, user-query .query-text",
+    'user-query div.query-content, user-query .query-text, [data-test-id="user-query"] [data-testid="user-prompt-content"]',
   );
   const normalizedPrompt = (firstUserQuery ? visibleTextOf(firstUserQuery) : "")
     .replace(/\s+/g, " ")
@@ -395,10 +473,7 @@ async function extractAssistantImages(
 // Message Extraction
 export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
   try {
-    // Use userscript's direct selector approach: user-query, model-response
-    const messageItems = Array.from(
-      document.querySelectorAll("user-query, model-response"),
-    ) as Element[];
+    const messageItems = Array.from(document.querySelectorAll(MESSAGE_ITEM_SELECTOR)) as Element[];
 
     if (messageItems.length === 0) {
       log.warn("[Gemini] No message items found");
@@ -413,22 +488,30 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
     let deepResearchPlanSeen = false;
 
     for (const item of messageItems) {
-      const tagName = item.tagName.toLowerCase();
+      const isUser = isUserQuery(item);
+      const isModel = isModelResponse(item);
       let author: "user" | "assistant" = "assistant";
       let messageContentElem: HTMLElement | null = null;
       let files: GeminiFileInfo[] = [];
 
-      if (tagName === "user-query") {
+      if (isUser) {
         author = "user";
-        messageContentElem = item.querySelector("div.query-content") as HTMLElement | null;
-        files = await extractUserImages(item, budget);
-      } else if (tagName === "model-response") {
-        author = "assistant";
-        // Try multiple selectors for the main content - Gemini's DOM structure varies.
-        // Prefer structured-content marked as model response text.
         messageContentElem = item.querySelector(
-          "structured-content-container.model-response-text message-content",
+          'div.query-content, [data-testid="user-prompt-content"]',
         ) as HTMLElement | null;
+        files = await extractUserImages(item, budget);
+      } else if (isModel) {
+        author = "assistant";
+        // Try multiple selectors for the main content - Gemini's DOM structure varies across
+        // rollouts. Prefer the new island body container, then legacy Angular selectors.
+        messageContentElem = item.querySelector(
+          "[data-model-response-turn-id]",
+        ) as HTMLElement | null;
+        if (!messageContentElem) {
+          messageContentElem = item.querySelector(
+            "structured-content-container.model-response-text message-content",
+          ) as HTMLElement | null;
+        }
         // Legacy selector.
         if (!messageContentElem) {
           messageContentElem = item.querySelector(
@@ -436,13 +519,15 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
           ) as HTMLElement | null;
         }
         // Fallback: choose the largest non-thinking message-content block.
+        // Use textContent rather than innerText because off-screen turns on the island UI use
+        // `content-visibility: auto`, where innerText returns "".
         if (!messageContentElem) {
           const allContent = Array.from(item.querySelectorAll("message-content")) as HTMLElement[];
           const nonThoughtContent = allContent.filter((mc) => !mc.closest("model-thoughts"));
           if (nonThoughtContent.length > 0) {
             messageContentElem = nonThoughtContent.reduce((best, candidate) => {
-              const bestLen = best?.innerText?.trim().length || 0;
-              const candidateLen = candidate?.innerText?.trim().length || 0;
+              const bestLen = best?.textContent?.trim().length || 0;
+              const candidateLen = candidate?.textContent?.trim().length || 0;
               return candidateLen > bestLen ? candidate : best;
             }, nonThoughtContent[0]);
           }
@@ -452,7 +537,7 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
 
       // Extract thinking content FIRST (assistant only) - do this before skipping
       let thinking: string | undefined;
-      if (tagName === "model-response") {
+      if (isModel) {
         const thinkingEl = item.querySelector("model-thoughts") as HTMLElement | null;
         if (thinkingEl) {
           const thinkingText = extractThinkingMarkdown(thinkingEl);
@@ -484,6 +569,23 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
           el.remove();
         });
 
+        // Strip island UI chrome: rendered list markers, inline citation buttons, and action bars.
+        // Keep code-block headers intact so the Turndown code-block rule can read the language
+        // label and discard the toolbar itself.
+        contentClone
+          .querySelectorAll(
+            '[data-hide-from-message-actions], [data-testid="chat-response-action-bar"]',
+          )
+          .forEach((el) => {
+            if (
+              el.hasAttribute("data-suppress-highlight-to-ask") &&
+              el.closest('[data-testid="code-block"]')
+            ) {
+              return;
+            }
+            el.remove();
+          });
+
         // An image is a file of the message (it is stored, and the viewer shows it among the
         // attachments), not text: left in, turndown writes it as `![alt](src)`, and a `blob:`
         // src means nothing outside the page.
@@ -504,7 +606,7 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
       //   2. Completion response — no `.research-steps`, follows the plan
       // The actual report lives in <deep-research-immersive-panel>, which is only
       // present after research completes. Attach it to the completion response.
-      if (tagName === "model-response") {
+      if (isModel) {
         if (item.querySelector(".research-steps")) {
           deepResearchPlanSeen = true;
         } else if (
@@ -657,13 +759,11 @@ export async function extractGeminiConversationData(
 
 async function waitForChatMessages(): Promise<void> {
   log.info("[Extractor] Waiting for chat messages to appear (with shadow DOM search)...");
-  // Wait for user-query or model-response elements (userscript's approach)
-  const selector = "user-query, model-response";
   const maxAttempts = 10; // Reduced from 15
   const delay = 500; // Reduced from 1000ms for faster polling
 
   for (let i = 0; i < maxAttempts; i++) {
-    const messages = querySelectorAllDeep(selector);
+    const messages = querySelectorAllDeep(MESSAGE_ITEM_SELECTOR);
     if (messages.length > 0) {
       log.info(
         `[Extractor] Found ${messages.length} message elements. Proceeding with extraction.`,
@@ -723,21 +823,73 @@ export function extractGeminiSimpleText(): string {
  */
 const GEMINI_INITIAL_TURNS = 10;
 
+async function loadAllIslandMessagesUpwards(scroller: HTMLElement): Promise<void> {
+  const maxAttempts = 40;
+  const pollIntervalMs = 100;
+  const growthTimeoutMs = 2000;
+  const roundDelayMs = 300;
+
+  log.info("[Extractor] Preloading earlier messages in island chat scrollport...");
+
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  let previousTurnCount = document.querySelectorAll(USER_QUERY_SELECTOR).length;
+
+  const waitForTurnGrowth = async (beforeCount: number): Promise<number> => {
+    const startTime = Date.now();
+    return new Promise((resolve) => {
+      const interval = setInterval(() => {
+        const currentCount = document.querySelectorAll(USER_QUERY_SELECTOR).length;
+        if (currentCount > beforeCount) {
+          clearInterval(interval);
+          resolve(currentCount);
+        } else if (Date.now() - startTime >= growthTimeoutMs) {
+          clearInterval(interval);
+          resolve(currentCount);
+        }
+      }, pollIntervalMs);
+    });
+  };
+
+  for (let i = 0; i < maxAttempts; i++) {
+    scroller.scrollTop = 0;
+    const currentTurnCount = await waitForTurnGrowth(previousTurnCount);
+
+    if (currentTurnCount > previousTurnCount) {
+      previousTurnCount = currentTurnCount;
+      await new Promise((resolve) => setTimeout(resolve, roundDelayMs));
+    } else {
+      log.info(
+        `[Extractor] Island scrollport reached top with no new turns (${currentTurnCount} turns); stopping upward preload.`,
+      );
+      break;
+    }
+  }
+
+  log.info(`[Extractor] Island auto-scroll complete. Final turn count: ${previousTurnCount}`);
+}
+
 // Identify and scroll the chat window's message scroller upwards to load older messages
 async function loadAllGeminiMessagesUpwards(): Promise<void> {
   try {
-    const turnsOnPage = document.querySelectorAll("user-query").length;
+    const turnsOnPage = document.querySelectorAll(USER_QUERY_SELECTOR).length;
     if (turnsOnPage < GEMINI_INITIAL_TURNS) {
       log.info(`[Extractor] ${turnsOnPage} turns on the page: complete, no upward preload.`);
       return;
     }
 
-    // Userscript's approach: Try primary selector first
-    let scroller = document.querySelector(
-      '[data-test-id="chat-history-container"]',
-    ) as HTMLElement | null;
+    // Prefer the new island scrollport before legacy scrollers (on the new UI, <main> is not
+    // scrollable whereas div[data-chat-scrollport] is).
+    let scroller = document.querySelector("[data-chat-scrollport]") as HTMLElement | null;
 
-    // Fallback to our current selector
+    // Userscript's approach: Try legacy primary selector
+    if (!scroller) {
+      scroller = document.querySelector(
+        '[data-test-id="chat-history-container"]',
+      ) as HTMLElement | null;
+    }
+
+    // Fallback to legacy Angular infinite scroller
     if (!scroller) {
       scroller = document.querySelector(
         "chat-window-content infinite-scroller",
@@ -757,6 +909,11 @@ async function loadAllGeminiMessagesUpwards(): Promise<void> {
 
     if (!scroller) {
       log.warn("[Extractor] Could not find chat scroll container; skipping upward preload.");
+      return;
+    }
+
+    if (scroller.hasAttribute("data-chat-scrollport")) {
+      await loadAllIslandMessagesUpwards(scroller);
       return;
     }
 
@@ -1121,7 +1278,7 @@ async function fetchGeminiChatListPage(
  */
 function railChatIds(): Set<string> {
   const ids = new Set<string>();
-  for (const entry of querySelectorAllDeep('[data-test-id="conversation"][data-conversation-id]')) {
+  for (const entry of querySelectorAllDeep(RAIL_CONVERSATION_SELECTOR)) {
     const id = geminiChatIdOf(entry);
     if (id) ids.add(id);
   }
