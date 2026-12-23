@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractGeminiChatIds, geminiChatIdOf } from "../src/providers/gemini/extractor";
+import { geminiProvider } from "../src/providers/gemini/provider";
 import { log } from "../src/utils/logger";
 
 // Sidebar entries in the shape Gemini's /app page has now (HVN-116): the entry carries
@@ -298,5 +299,36 @@ describe("extractGeminiChatIds lists chats through the list RPC (HVN-16)", () =>
       responses: [page([chatId(1), chatId(2), chatId(3)], null)],
     });
     await expect(extractGeminiChatIds()).resolves.toHaveLength(3);
+  });
+});
+
+describe("geminiProvider.extractor.extractChatIdFromUrl (HVN-203)", () => {
+  const extract = geminiProvider.extractor.extractChatIdFromUrl;
+
+  it("extracts the chat id from a default /app/<id> URL", () => {
+    expect(extract("https://gemini.google.com/app/fedcba9876543210")).toBe("fedcba9876543210");
+  });
+
+  it("extracts the chat id from a multi-account /u/<n>/app/<id> URL with query params", () => {
+    expect(extract("https://gemini.google.com/u/1/app/fedcba9876543210?pli=1")).toBe(
+      "fedcba9876543210",
+    );
+    expect(extract("https://gemini.google.com/u/0/app/0123456789abcdef")).toBe("0123456789abcdef");
+    expect(extract("https://gemini.google.com/u/12/app/0123456789abcdef/")).toBe(
+      "0123456789abcdef",
+    );
+  });
+
+  it("returns null on new-chat /app pages without an id", () => {
+    expect(extract("https://gemini.google.com/app")).toBeNull();
+    expect(extract("https://gemini.google.com/app/")).toBeNull();
+    expect(extract("https://gemini.google.com/u/1/app")).toBeNull();
+    expect(extract("https://gemini.google.com/u/1/app/")).toBeNull();
+  });
+
+  it("returns null for non-numeric /u/ segments, other paths, or invalid URLs", () => {
+    expect(extract("https://gemini.google.com/u/me/app/fedcba9876543210")).toBeNull();
+    expect(extract("https://gemini.google.com/gems/view")).toBeNull();
+    expect(extract("not a url")).toBeNull();
   });
 });
