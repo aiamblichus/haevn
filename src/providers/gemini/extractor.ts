@@ -44,6 +44,13 @@ const DEEP_RESEARCH_ISLAND_PANEL_SELECTOR = '[data-testid="side-panel-deep-resea
 const DEEP_RESEARCH_CARD_SELECTOR = '[data-test-id="canvas-artifact-card"]';
 const DEEP_RESEARCH_PANEL_POLL_MS = 100;
 const DEEP_RESEARCH_PANEL_TIMEOUT_MS = 4000;
+const FILE_VIEWER_PANEL_SELECTOR = '[data-testid="immersive-sources-files-viewer"]';
+const FILE_VIEWER_DOWNLOAD_LINK_SELECTOR = 'a[data-testid="sources-viewer-open-external"]';
+const FILE_VIEWER_TITLE_SELECTOR = '[data-testid="sources-viewer-toolbar"] h2 bdi';
+const FILE_VIEWER_FULLSCREEN_TOGGLE_SELECTOR = 'button[data-testid="panel-fullscreen-toggle"]';
+const FILE_VIEWER_POLL_MS = 100;
+const FILE_VIEWER_TIMEOUT_MS = 4000;
+const MAX_FILE_NAME_LENGTH = 200;
 
 function isUserQuery(el: Element): boolean {
   return (
@@ -597,6 +604,177 @@ async function extractUserImages(
   return files;
 }
 
+const FILE_EXTENSION_TO_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+  text: "text/plain",
+  json: "application/json",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  xml: "application/xml",
+  html: "text/html",
+  htm: "text/html",
+  yaml: "application/yaml",
+  yml: "application/yaml",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  doc: "application/msword",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xls: "application/vnd.ms-excel",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ppt: "application/vnd.ms-powerpoint",
+  rtf: "application/rtf",
+  py: "text/x-python",
+  js: "text/javascript",
+  ts: "text/typescript",
+  tsx: "text/typescript",
+  jsx: "text/javascript",
+  css: "text/css",
+  sh: "text/x-shellscript",
+};
+
+function sanitizeFileName(raw: string | null | undefined): string | undefined {
+  const cleaned = raw?.replace(/[\r\n]+/g, " ").trim() ?? "";
+  if (!cleaned) return undefined;
+  if (cleaned.length <= MAX_FILE_NAME_LENGTH) return cleaned;
+  const dot = cleaned.lastIndexOf(".");
+  if (dot > 0 && cleaned.length - dot <= 16) {
+    const ext = cleaned.slice(dot);
+    return `${cleaned.slice(0, MAX_FILE_NAME_LENGTH - ext.length).trimEnd()}${ext}`;
+  }
+  return cleaned.slice(0, MAX_FILE_NAME_LENGTH).trimEnd();
+}
+
+function inferAttachmentMimeType(filename?: string, badge?: string): string {
+  if (filename) {
+    const dot = filename.lastIndexOf(".");
+    if (dot > 0 && dot < filename.length - 1) {
+      const ext = filename.slice(dot + 1).toLowerCase();
+      if (FILE_EXTENSION_TO_MIME[ext]) return FILE_EXTENSION_TO_MIME[ext];
+    }
+  }
+  if (badge) {
+    const normalized = badge.trim().toLowerCase();
+    if (FILE_EXTENSION_TO_MIME[normalized]) return FILE_EXTENSION_TO_MIME[normalized];
+  }
+  return "application/octet-stream";
+}
+
+function findUserFileChipButtons(element: Element): HTMLElement[] {
+  if (element.getAttribute("data-test-id") !== "user-query") return [];
+  const buttons = Array.from(element.querySelectorAll("button")) as HTMLElement[];
+  return buttons.filter((btn) => {
+    if (btn.closest('[data-testid="user-prompt-bubble"], [data-testid="user-turn-actions"]')) {
+      return false;
+    }
+    if (btn.querySelector("img")) return false;
+    return btn.querySelectorAll("span").length >= 2;
+  });
+}
+
+function readChipMetadata(chip: Element): { badge?: string; name?: string } {
+  const spanTexts = Array.from(chip.querySelectorAll("span"))
+    .map((span) => span.textContent?.trim() ?? "")
+    .filter((text) => text.length > 0);
+  const badge = spanTexts.length >= 2 ? spanTexts[0] : undefined;
+  const chipFilename = spanTexts.length >= 2 ? spanTexts[spanTexts.length - 1] : spanTexts[0];
+  const ariaLabel = chip.getAttribute("aria-label")?.trim() || undefined;
+  return {
+    badge,
+    name: sanitizeFileName(chipFilename || ariaLabel),
+  };
+}
+
+function readFileViewerSnapshot(): { url: string; name?: string } | null {
+  const panel = document.querySelector(FILE_VIEWER_PANEL_SELECTOR);
+  if (!panel) return null;
+  const link = panel.querySelector(FILE_VIEWER_DOWNLOAD_LINK_SELECTOR);
+  const url = link?.getAttribute("href")?.trim() ?? "";
+  if (!url) return null;
+
+  const toolbarName = panel.querySelector(FILE_VIEWER_TITLE_SELECTOR)?.textContent?.trim();
+  const asideName = (panel.closest("aside[aria-label]") ?? panel.querySelector("aside[aria-label]"))
+    ?.getAttribute("aria-label")
+    ?.trim();
+  const name = sanitizeFileName(toolbarName || asideName);
+  return { url, name };
+}
+
+async function waitForFileViewerSnapshot(
+  previousHref: string | null,
+): Promise<{ url: string; name?: string } | null> {
+  const tryRead = () => {
+    const snapshot = readFileViewerSnapshot();
+    if (!snapshot || snapshot.url === previousHref) return null;
+    return snapshot;
+  };
+
+  const startTime = Date.now();
+  while (Date.now() - startTime < FILE_VIEWER_TIMEOUT_MS) {
+    const found = tryRead();
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, FILE_VIEWER_POLL_MS));
+  }
+  return tryRead();
+}
+
+function closeFileViewerPanel(): void {
+  const panel = document.querySelector(FILE_VIEWER_PANEL_SELECTOR);
+  if (!panel) return;
+  const fullscreenBtn = panel.querySelector(FILE_VIEWER_FULLSCREEN_TOGGLE_SELECTOR);
+  const closeBtn = fullscreenBtn?.nextElementSibling;
+  if (closeBtn && closeBtn.tagName.toLowerCase() === "button") {
+    try {
+      (closeBtn as HTMLElement).click();
+    } catch (err) {
+      log.warn("[Gemini] Failed to close file viewer panel:", err);
+    }
+  }
+}
+
+/**
+ * Extract non-image user file attachments (PDF, Markdown, plain text, etc.) from Gemini's island
+ * UI user-query attachment chips by clicking each chip to mount the side-panel viewer and reading
+ * its direct download URL and full untruncated filename (HVN-209).
+ */
+async function extractUserFileAttachments(element: Element): Promise<GeminiFileInfo[]> {
+  const fileChips = findUserFileChipButtons(element);
+  if (fileChips.length === 0) return [];
+
+  // Close any already-open file viewer first so clicking the first chip always mounts a fresh link.
+  closeFileViewerPanel();
+
+  const files: GeminiFileInfo[] = [];
+  let previousHref: string | null = readFileViewerSnapshot()?.url ?? null;
+
+  try {
+    for (const chip of fileChips) {
+      const chipMeta = readChipMetadata(chip);
+      try {
+        chip.click();
+        const snapshot = await waitForFileViewerSnapshot(previousHref);
+        if (!snapshot) {
+          log.warn(
+            "[Gemini] File attachment viewer did not expose a download link within timeout; skipping chip",
+          );
+          continue;
+        }
+        previousHref = snapshot.url;
+        const name = snapshot.name ?? chipMeta.name;
+        const type = inferAttachmentMimeType(name, chipMeta.badge);
+        files.push({ url: snapshot.url, name, type });
+      } catch (err) {
+        log.warn("[Gemini] Failed to extract file attachment from chip:", err);
+      }
+    }
+  } finally {
+    closeFileViewerPanel();
+  }
+
+  return files;
+}
+
 /**
  * Longest `img.alt` kept as an image attachment's `name` (`BinaryContent.identifier`).
  * Gemini's island UI puts multi-kilobyte accessibility descriptions in `img.alt`; storing that as
@@ -698,7 +876,9 @@ export async function extractGeminiMessages(): Promise<GeminiMessage[]> {
         messageContentElem = item.querySelector(
           'div.query-content, [data-testid="user-prompt-content"]',
         ) as HTMLElement | null;
-        files = await extractUserImages(item, budget);
+        const userImages = await extractUserImages(item, budget);
+        const userFiles = await extractUserFileAttachments(item);
+        files = [...userImages, ...userFiles];
       } else if (isModel) {
         author = "assistant";
         // Try multiple selectors for the main content - Gemini's DOM structure varies across

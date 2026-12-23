@@ -412,6 +412,22 @@
     font-size: 13px;
   }
 
+  .attachment-item a.attachment-placeholder {
+    color: hsl(var(--foreground));
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      color 0.2s ease,
+      background-color 0.2s ease;
+  }
+
+  .attachment-item a.attachment-placeholder:hover {
+    color: hsl(var(--primary));
+    background: hsl(var(--primary) / 0.08);
+    text-decoration: none;
+    text-shadow: none;
+  }
+
   /* Brutalist branch navigation - terminal-style controls */
   .branch-nav {
     @apply flex items-center justify-center gap-3 my-4;

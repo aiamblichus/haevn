@@ -30,6 +30,7 @@
     "*://assets.grok.com/*",
     "*://lh3.googleusercontent.com/*",
     "*://lh3.google.com/*",
+    "*://contribution.usercontent.google.com/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
