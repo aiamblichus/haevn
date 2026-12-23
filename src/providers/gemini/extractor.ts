@@ -38,6 +38,7 @@ const RAIL_CONVERSATION_SELECTOR =
   '[data-test-id="conversation"][data-conversation-id], [data-test-id="conversation"] [data-conversation-id]';
 const RESEARCH_STEPS_SELECTOR = '.research-steps, [data-test-id="research-steps"]';
 const GENERATED_IMAGE_SELECTOR = 'generated-image, [data-testid="image-media-container"]';
+const OLDER_TURNS_PLACEHOLDER_SELECTOR = '[data-testid="older-turns-placeholder"]';
 const DEEP_RESEARCH_LEGACY_PANEL_SELECTOR = "deep-research-immersive-panel";
 const DEEP_RESEARCH_ISLAND_PANEL_SELECTOR = '[data-testid="side-panel-deep-research-content"]';
 const DEEP_RESEARCH_CARD_SELECTOR = '[data-test-id="canvas-artifact-card"]';
@@ -995,41 +996,67 @@ const GEMINI_INITIAL_TURNS = 10;
 async function loadAllIslandMessagesUpwards(scroller: HTMLElement): Promise<void> {
   const maxAttempts = 40;
   const pollIntervalMs = 100;
-  const growthTimeoutMs = 2000;
+  // Measured live on heavy KaTeX batches (HVN-207: 5.0-5.9 s for 300k-410k DOM nodes). When
+  // `[data-testid="older-turns-placeholder"]` is mounted, older turns are known to exist, so allow
+  // generous headroom and exit immediately once the batch commits or the placeholder unmounts.
+  const placeholderGrowthTimeoutMs = 15000;
+  const fallbackGrowthTimeoutMs = 2000;
   const roundDelayMs = 300;
 
   log.info("[Extractor] Preloading earlier messages in island chat scrollport...");
 
   await new Promise((resolve) => setTimeout(resolve, 500));
 
+  const sawPlaceholder = Boolean(document.querySelector(OLDER_TURNS_PLACEHOLDER_SELECTOR));
   let previousTurnCount = document.querySelectorAll(USER_QUERY_SELECTOR).length;
 
-  const waitForTurnGrowth = async (beforeCount: number): Promise<number> => {
+  const waitForBatch = async (
+    beforeCount: number,
+    timeoutMs: number,
+  ): Promise<{ currentCount: number; placeholderGone: boolean }> => {
     const startTime = Date.now();
     return new Promise((resolve) => {
       const interval = setInterval(() => {
         const currentCount = document.querySelectorAll(USER_QUERY_SELECTOR).length;
-        if (currentCount > beforeCount) {
+        const placeholderGone =
+          sawPlaceholder && !document.querySelector(OLDER_TURNS_PLACEHOLDER_SELECTOR);
+        if (currentCount > beforeCount || placeholderGone || Date.now() - startTime >= timeoutMs) {
           clearInterval(interval);
-          resolve(currentCount);
-        } else if (Date.now() - startTime >= growthTimeoutMs) {
-          clearInterval(interval);
-          resolve(currentCount);
+          resolve({ currentCount, placeholderGone });
         }
       }, pollIntervalMs);
     });
   };
 
   for (let i = 0; i < maxAttempts; i++) {
-    scroller.scrollTop = 0;
-    const currentTurnCount = await waitForTurnGrowth(previousTurnCount);
+    if (sawPlaceholder && !document.querySelector(OLDER_TURNS_PLACEHOLDER_SELECTOR)) {
+      log.info(
+        `[Extractor] Island scrollport reached top (older-turns-placeholder unmounted, ${previousTurnCount} turns).`,
+      );
+      break;
+    }
 
-    if (currentTurnCount > previousTurnCount) {
-      previousTurnCount = currentTurnCount;
+    const timeoutMs = sawPlaceholder ? placeholderGrowthTimeoutMs : fallbackGrowthTimeoutMs;
+    scroller.scrollTop = 0;
+    const { currentCount, placeholderGone } = await waitForBatch(previousTurnCount, timeoutMs);
+
+    if (currentCount > previousTurnCount) {
+      previousTurnCount = currentCount;
+      if (placeholderGone) {
+        log.info(
+          `[Extractor] Island scrollport reached top after final batch (${previousTurnCount} turns).`,
+        );
+        break;
+      }
       await new Promise((resolve) => setTimeout(resolve, roundDelayMs));
+    } else if (placeholderGone) {
+      log.info(
+        `[Extractor] Island scrollport reached top (older-turns-placeholder unmounted, ${currentCount} turns).`,
+      );
+      break;
     } else {
       log.info(
-        `[Extractor] Island scrollport reached top with no new turns (${currentTurnCount} turns); stopping upward preload.`,
+        `[Extractor] Island scrollport timed out with no new turns (${currentCount} turns); stopping upward preload.`,
       );
       break;
     }
@@ -1042,7 +1069,10 @@ async function loadAllIslandMessagesUpwards(scroller: HTMLElement): Promise<void
 async function loadAllGeminiMessagesUpwards(): Promise<void> {
   try {
     const turnsOnPage = document.querySelectorAll(USER_QUERY_SELECTOR).length;
-    if (turnsOnPage < GEMINI_INITIAL_TURNS) {
+    const hasOlderTurnsPlaceholder = Boolean(
+      document.querySelector(OLDER_TURNS_PLACEHOLDER_SELECTOR),
+    );
+    if (turnsOnPage < GEMINI_INITIAL_TURNS && !hasOlderTurnsPlaceholder) {
       log.info(`[Extractor] ${turnsOnPage} turns on the page: complete, no upward preload.`);
       return;
     }

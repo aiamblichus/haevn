@@ -281,8 +281,17 @@ async function extractIslandChat(opts: {
   page?: number;
   loadMs?: number;
   alwaysMore?: boolean;
+  /** Keep older-turns-placeholder mounted, but never deliver turns. */
+  nothingArrives?: boolean;
 }): Promise<IslandRun> {
-  const { total, shown, page = 10, loadMs = 450, alwaysMore = false } = opts;
+  const {
+    total,
+    shown,
+    page = 10,
+    loadMs = 450,
+    alwaysMore = false,
+    nothingArrives = false,
+  } = opts;
   let oldest = total - shown + 1;
   const placeholderHtml =
     oldest > 1 || alwaysMore ? '<div data-testid="older-turns-placeholder"></div>' : "";
@@ -305,7 +314,7 @@ async function extractIslandChat(opts: {
     get: () => 0,
     set: () => {
       scrolls++;
-      if (oldest <= 1 && !alwaysMore) return;
+      if ((oldest <= 1 && !alwaysMore) || nothingArrives) return;
       setTimeout(() => {
         const n = alwaysMore ? 1 : Math.min(page, oldest - 1);
         const from = alwaysMore ? oldest - 1 : oldest - n;
@@ -338,8 +347,8 @@ async function extractIslandChat(opts: {
   });
 }
 
-describe("new island scrollport preload (HVN-204)", () => {
-  it("skips upward preload when fewer than 10 turns are rendered", async () => {
+describe("new island scrollport preload (HVN-204, HVN-207)", () => {
+  it("skips upward preload when fewer than 10 turns are rendered and no placeholder exists", async () => {
     const run = await extractIslandChat({ total: 9, shown: 9 });
 
     expect(run.scrolls).toBe(0);
@@ -348,7 +357,7 @@ describe("new island scrollport preload (HVN-204)", () => {
     expect(run.questions).toEqual(range(1, 9));
   });
 
-  it("stops after one scroll round when 10 turns are shown and no older turns arrive", async () => {
+  it("stops after one 2s fallback probe when 10 turns are shown without older-turns-placeholder", async () => {
     const run = await extractIslandChat({ total: 10, shown: 10 });
 
     expect(run.scrolls).toBe(1);
@@ -357,13 +366,38 @@ describe("new island scrollport preload (HVN-204)", () => {
     expect(run.questions).toEqual(range(1, 10));
   });
 
-  it("loads all older pages on [data-chat-scrollport] without mat-progress-bar and stops cleanly", async () => {
+  it("loads all older pages on [data-chat-scrollport] and stops as soon as older-turns-placeholder unmounts", async () => {
     const run = await extractIslandChat({ total: 24, shown: 10 });
 
     expect(run.questions).toEqual(range(1, 24));
     expect(run.mainScrolls).toBe(0);
-    // rounds: 10 -> 20, 20 -> 24, then one verification round with no growth
+    // rounds: 10 -> 20, 20 -> 24 (placeholder unmounts -> stops immediately, no wasted trailing wait)
+    expect(run.scrolls).toBe(2);
+    expect(run.ms).toBeLessThan(2500);
+  });
+
+  it("waits for heavy ~6s KaTeX batches when older-turns-placeholder is mounted (HVN-207)", async () => {
+    const run = await extractIslandChat({ total: 31, shown: 10, loadMs: 6000 });
+
+    expect(run.questions).toEqual(range(1, 31));
+    expect(run.mainScrolls).toBe(0);
+    // rounds: 10 -> 20, 20 -> 30, 30 -> 31 (placeholder unmounts)
     expect(run.scrolls).toBe(3);
+  });
+
+  it("still preloads when fewer than 10 turns are initially mounted if older-turns-placeholder is present", async () => {
+    const run = await extractIslandChat({ total: 12, shown: 5 });
+
+    expect(run.questions).toEqual(range(1, 12));
+    expect(run.scrolls).toBe(1);
+  });
+
+  it("stops after one 15s timeout when older-turns-placeholder is stuck and nothing arrives", async () => {
+    const run = await extractIslandChat({ total: 24, shown: 10, nothingArrives: true });
+
+    expect(run.scrolls).toBe(1);
+    expect(run.ms).toBe(15500);
+    expect(run.questions).toEqual(range(15, 24));
   });
 
   it("still caps at 40 rounds when the island scrollport always loads more", async () => {
