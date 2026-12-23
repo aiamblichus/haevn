@@ -50,6 +50,7 @@ const FILE_VIEWER_TITLE_SELECTOR = '[data-testid="sources-viewer-toolbar"] h2 bd
 const FILE_VIEWER_FULLSCREEN_TOGGLE_SELECTOR = 'button[data-testid="panel-fullscreen-toggle"]';
 const FILE_VIEWER_POLL_MS = 100;
 const FILE_VIEWER_TIMEOUT_MS = 4000;
+const FILE_VIEWER_CLOSE_TIMEOUT_MS = 1000;
 const MAX_FILE_NAME_LENGTH = 200;
 
 function isUserQuery(el: Element): boolean {
@@ -692,6 +693,12 @@ function readFileViewerSnapshot(): { url: string; name?: string } | null {
   const link = panel.querySelector(FILE_VIEWER_DOWNLOAD_LINK_SELECTOR);
   const url = link?.getAttribute("href")?.trim() ?? "";
   if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return null;
+  } catch {
+    return null;
+  }
 
   const toolbarName = panel.querySelector(FILE_VIEWER_TITLE_SELECTOR)?.textContent?.trim();
   const asideName = (panel.closest("aside[aria-label]") ?? panel.querySelector("aside[aria-label]"))
@@ -719,17 +726,24 @@ async function waitForFileViewerSnapshot(
   return tryRead();
 }
 
-function closeFileViewerPanel(): void {
+async function closeFileViewerPanel(): Promise<void> {
   const panel = document.querySelector(FILE_VIEWER_PANEL_SELECTOR);
   if (!panel) return;
   const fullscreenBtn = panel.querySelector(FILE_VIEWER_FULLSCREEN_TOGGLE_SELECTOR);
   const closeBtn = fullscreenBtn?.nextElementSibling;
-  if (closeBtn && closeBtn.tagName.toLowerCase() === "button") {
-    try {
-      (closeBtn as HTMLElement).click();
-    } catch (err) {
-      log.warn("[Gemini] Failed to close file viewer panel:", err);
-    }
+  if (!closeBtn || closeBtn.tagName.toLowerCase() !== "button") return;
+
+  try {
+    (closeBtn as HTMLElement).click();
+  } catch (err) {
+    log.warn("[Gemini] Failed to close file viewer panel:", err);
+    return;
+  }
+
+  const startTime = Date.now();
+  while (Date.now() - startTime < FILE_VIEWER_CLOSE_TIMEOUT_MS) {
+    if (!document.querySelector(FILE_VIEWER_PANEL_SELECTOR)) return;
+    await new Promise((resolve) => setTimeout(resolve, FILE_VIEWER_POLL_MS));
   }
 }
 
@@ -742,8 +756,9 @@ async function extractUserFileAttachments(element: Element): Promise<GeminiFileI
   const fileChips = findUserFileChipButtons(element);
   if (fileChips.length === 0) return [];
 
-  // Close any already-open file viewer first so clicking the first chip always mounts a fresh link.
-  closeFileViewerPanel();
+  // Close any already-open file viewer first and wait for unmount so clicking the first chip
+  // always mounts a fresh link even when it was the file already open.
+  await closeFileViewerPanel();
 
   const files: GeminiFileInfo[] = [];
   let previousHref: string | null = readFileViewerSnapshot()?.url ?? null;
@@ -769,7 +784,7 @@ async function extractUserFileAttachments(element: Element): Promise<GeminiFileI
       }
     }
   } finally {
-    closeFileViewerPanel();
+    await closeFileViewerPanel();
   }
 
   return files;

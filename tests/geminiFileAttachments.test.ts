@@ -482,4 +482,112 @@ describe("Gemini non-image user file attachments (HVN-209)", () => {
       ),
     );
   });
+
+  it("waits for an already-open viewer to unmount asynchronously before clicking chip #1", async () => {
+    vi.useFakeTimers();
+
+    const firstUrl =
+      "https://contribution.usercontent.google.com/download?c=preopen-1&filename=already-open.pdf";
+    const doc = domOf(`
+      <body>
+        <div data-testid="chat-split-layout">
+          <div data-chat-scrollport="true">
+            <section data-test-id="user-query">
+              <div>
+                <div>
+                  ${fileChipHtml({ id: "chip-preopen", badge: "PDF", label: "already-open.pdf" })}
+                </div>
+                <div data-testid="user-prompt-bubble">
+                  <div data-testid="user-prompt-content"><p>Sync while panel is already open.</p></div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div data-testid="chat-split-panel-column"></div>
+        </div>
+      </body>
+    `);
+
+    const panelColumn = doc.querySelector('[data-testid="chat-split-panel-column"]') as HTMLElement;
+    const mountWithAsyncClose = () => {
+      panelColumn.innerHTML = viewerPanelHtml({
+        href: firstUrl,
+        titleBdi: "already-open.pdf",
+      });
+      const fullscreenBtn = panelColumn.querySelector(
+        'button[data-testid="panel-fullscreen-toggle"]',
+      );
+      const closeBtn = fullscreenBtn?.nextElementSibling as HTMLElement | null;
+      closeBtn?.addEventListener("click", () => {
+        // Simulate React/Base UI exit transition unmounting the panel after 180ms.
+        setTimeout(() => {
+          panelColumn.innerHTML = "";
+        }, 180);
+      });
+    };
+
+    // Panel starts already open on chip #1 before Sync runs.
+    mountWithAsyncClose();
+
+    (doc.getElementById("chip-preopen") as HTMLElement).addEventListener("click", () => {
+      setTimeout(() => {
+        mountWithAsyncClose();
+      }, 120);
+    });
+
+    const extraction = withPage(doc, () => extractGeminiMessages());
+    await vi.advanceTimersByTimeAsync(1000);
+    const [user] = await extraction;
+
+    expect(user.files).toEqual([
+      { url: firstUrl, name: "already-open.pdf", type: "application/pdf" },
+    ]);
+    expect(doc.querySelector('[data-testid="immersive-sources-files-viewer"]')).toBeFalsy();
+  });
+
+  it("keeps polling past non-https placeholder hrefs (e.g. href='#') until the https download URL appears", async () => {
+    vi.useFakeTimers();
+
+    const realUrl =
+      "https://contribution.usercontent.google.com/download?c=delayed-1&filename=delayed.pdf";
+    const doc = domOf(`
+      <body>
+        <div data-testid="chat-split-layout">
+          <div data-chat-scrollport="true">
+            <section data-test-id="user-query">
+              <div>
+                <div>
+                  ${fileChipHtml({ id: "chip-placeholder", badge: "PDF", label: "delayed.pdf" })}
+                </div>
+                <div data-testid="user-prompt-bubble">
+                  <div data-testid="user-prompt-content"><p>Wait for real link.</p></div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div data-testid="chat-split-panel-column"></div>
+        </div>
+      </body>
+    `);
+
+    const panelColumn = doc.querySelector('[data-testid="chat-split-panel-column"]') as HTMLElement;
+    (doc.getElementById("chip-placeholder") as HTMLElement).addEventListener("click", () => {
+      // Mount immediately with placeholder href="#", then populate data:/javascript: briefly, then real https URL.
+      mountViewer(panelColumn, { href: "#", titleBdi: "delayed.pdf" });
+      setTimeout(() => {
+        const link = panelColumn.querySelector('a[data-testid="sources-viewer-open-external"]');
+        link?.setAttribute("href", "data:application/pdf;base64,JVBERi0xLjQ=");
+      }, 150);
+      setTimeout(() => {
+        const link = panelColumn.querySelector('a[data-testid="sources-viewer-open-external"]');
+        link?.setAttribute("href", realUrl);
+      }, 350);
+    });
+
+    const extraction = withPage(doc, () => extractGeminiMessages());
+    await vi.advanceTimersByTimeAsync(800);
+    const [user] = await extraction;
+
+    expect(user.files).toEqual([{ url: realUrl, name: "delayed.pdf", type: "application/pdf" }]);
+  });
 });

@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, UserContent } from "../src/model/haevn_model";
 
 let Thread: typeof import("../src/viewer/viewer").Thread;
+let resolveSafeBlobMimeType: typeof import("../src/viewer/viewer").resolveSafeBlobMimeType;
+let attachmentLinkProps: typeof import("../src/viewer/viewer").attachmentLinkProps;
 
 function renderUserAttachments(attachments: Exclude<UserContent, string>[]): string {
   const msg: ChatMessage = {
@@ -40,7 +42,9 @@ function renderUserAttachments(attachments: Exclude<UserContent, string>[]): str
 describe("viewer non-image attachment cards (HVN-209)", () => {
   beforeAll(async () => {
     vi.stubGlobal("document", { getElementById: () => null });
-    ({ Thread } = await import("../src/viewer/viewer"));
+    ({ Thread, resolveSafeBlobMimeType, attachmentLinkProps } = await import(
+      "../src/viewer/viewer"
+    ));
   });
 
   it("renders a clickable link for https DocumentUrl and prefers ?filename= over /download", () => {
@@ -83,5 +87,75 @@ describe("viewer non-image attachment cards (HVN-209)", () => {
     expect(markup).not.toContain("<a ");
     expect(markup).not.toContain("javascript:");
     expect(markup).not.toContain("file:///etc/passwd");
+  });
+
+  it("downgrades active document MIME types to application/octet-stream when building same-origin Blobs", () => {
+    expect(resolveSafeBlobMimeType("application/octet-stream", "text/html")).toBe(
+      "application/octet-stream",
+    );
+    expect(resolveSafeBlobMimeType("application/octet-stream", "text/html; charset=utf-8")).toBe(
+      "application/octet-stream",
+    );
+    expect(resolveSafeBlobMimeType("application/octet-stream", "application/xhtml+xml")).toBe(
+      "application/octet-stream",
+    );
+    expect(resolveSafeBlobMimeType("application/octet-stream", "text/xml")).toBe(
+      "application/octet-stream",
+    );
+    expect(
+      resolveSafeBlobMimeType("application/octet-stream", "application/xml; charset=utf-8"),
+    ).toBe("application/octet-stream");
+    expect(resolveSafeBlobMimeType("image/svg+xml", "application/octet-stream", false)).toBe(
+      "application/octet-stream",
+    );
+    expect(resolveSafeBlobMimeType("image/svg+xml", "image/svg+xml", false)).toBe(
+      "application/octet-stream",
+    );
+    // SVG rendered inside <img> stays image/svg+xml
+    expect(resolveSafeBlobMimeType("image/svg+xml", "image/svg+xml", true)).toBe("image/svg+xml");
+  });
+
+  it("preserves UTF-8 charset for text/plain Blobs when getMediaContent returns a bare MIME type", () => {
+    expect(resolveSafeBlobMimeType("text/plain", "text/plain; charset=utf-8")).toBe(
+      "text/plain; charset=utf-8",
+    );
+    expect(resolveSafeBlobMimeType("text/plain", "text/plain")).toBe("text/plain; charset=utf-8");
+    expect(resolveSafeBlobMimeType("text/plain", "text/plain; charset=iso-8859-1")).toBe(
+      "text/plain; charset=iso-8859-1",
+    );
+    expect(resolveSafeBlobMimeType("application/pdf", "application/pdf")).toBe("application/pdf");
+    expect(resolveSafeBlobMimeType("text/markdown", "text/markdown; charset=utf-8")).toBe(
+      "text/markdown; charset=utf-8",
+    );
+  });
+
+  it("opens blob: attachments inline only for passive preview allowlist and forces download={displayName} for all others", () => {
+    const blobUrl = "blob:chrome-extension://synthetic-ext-id/00000000-0000-0000-0000-000000000001";
+
+    for (const mime of [
+      "application/pdf",
+      "text/plain",
+      "text/plain; charset=utf-8",
+      "application/json",
+    ]) {
+      expect(attachmentLinkProps(blobUrl, mime, "sample.txt")).toEqual({
+        href: blobUrl,
+        target: "_blank",
+        rel: "noopener noreferrer",
+      });
+    }
+
+    for (const [mime, name] of [
+      ["text/markdown; charset=utf-8", "notes.md"],
+      ["text/html", "untrusted.html"],
+      ["application/xml", "feed.xml"],
+      ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "report.docx"],
+      ["application/octet-stream", "archive.zip"],
+    ] as const) {
+      expect(attachmentLinkProps(blobUrl, mime, name)).toEqual({
+        href: blobUrl,
+        download: name,
+      });
+    }
   });
 });

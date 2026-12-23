@@ -567,6 +567,7 @@ describe("a link kept on purpose (linkOnly)", () => {
     const rejected = [
       "https://contribution.usercontent.google.com/other",
       "https://contribution.usercontent.google.com/download/extra",
+      "https://contribution.usercontent.google.com/download%2fextra",
       "https://contribution.usercontent.google.com/download/",
       "https://contribution.usercontent.google.com/download/../other",
       "https://contribution.usercontent.google.com/download/%2e%2e/other",

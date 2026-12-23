@@ -541,6 +541,82 @@ const Thinking = ({ text, query }: { text: string; query?: string }) => {
   );
 };
 
+const ACTIVE_DOCUMENT_MIME_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "text/xml",
+  "application/xml",
+]);
+
+const INLINE_BLOB_MIME_TYPES = new Set(["application/pdf", "text/plain", "application/json"]);
+
+function baseMimeType(mimeType: string): string {
+  return mimeType.split(";")[0].trim().toLowerCase();
+}
+
+/**
+ * Resolve the Blob MIME type for an OPFS attachment loaded in the viewer.
+ * Never constructs a same-origin `blob:chrome-extension://` Blob with an active document type
+ * (HTML/XHTML/XML, or SVG outside `<img>`), downgrading those to `application/octet-stream`.
+ * Preserves charset parameters (and defaults `text/plain` to UTF-8) so inline text renders cleanly.
+ */
+export function resolveSafeBlobMimeType(
+  responseMimeType: string | null | undefined,
+  partMimeType: string,
+  allowSvgImage = false,
+): string {
+  const trimmedResponse = responseMimeType?.trim() ?? "";
+  const trimmedPart = partMimeType.trim();
+  const responseBase = trimmedResponse ? baseMimeType(trimmedResponse) : "";
+  const partBase = trimmedPart ? baseMimeType(trimmedPart) : "";
+
+  let candidate: string;
+  if (responseBase && responseBase !== "application/octet-stream") {
+    candidate =
+      responseBase === partBase && trimmedPart.includes(";") ? trimmedPart : trimmedResponse;
+  } else {
+    candidate = trimmedPart || "application/octet-stream";
+  }
+
+  const finalBase = baseMimeType(candidate);
+  if (ACTIVE_DOCUMENT_MIME_TYPES.has(finalBase)) {
+    return "application/octet-stream";
+  }
+  if (finalBase === "image/svg+xml" && !allowSvgImage) {
+    return "application/octet-stream";
+  }
+  if (finalBase === "text/plain" && !/;\s*charset\s*=/i.test(candidate)) {
+    return "text/plain; charset=utf-8";
+  }
+  return candidate || "application/octet-stream";
+}
+
+function canOpenBlobInline(mimeType: string): boolean {
+  return INLINE_BLOB_MIME_TYPES.has(baseMimeType(mimeType));
+}
+
+export interface AttachmentLinkProps {
+  href: string;
+  target?: "_blank";
+  rel?: "noopener noreferrer";
+  download?: string;
+}
+
+export function attachmentLinkProps(
+  src: string,
+  mimeType: string,
+  displayName: string,
+): AttachmentLinkProps | null {
+  const safeProtocol = safeAttachmentProtocol(src);
+  if (!safeProtocol) return null;
+  const forceDownload =
+    safeProtocol === "data:" || (safeProtocol === "blob:" && !canOpenBlobInline(mimeType));
+  if (forceDownload) {
+    return { href: src, download: displayName };
+  }
+  return { href: src, target: "_blank", rel: "noopener noreferrer" };
+}
+
 function filenameFromUrl(rawUrl: string): string | undefined {
   try {
     const parsed = new URL(rawUrl);
@@ -689,10 +765,11 @@ const Attachments = ({
               for (let i = 0; i < binaryString.length; i++) {
                 bytes[i] = binaryString.charCodeAt(i);
               }
-              const resolvedMimeType =
-                response.mimeType && response.mimeType !== "application/octet-stream"
-                  ? response.mimeType
-                  : mimeType;
+              const resolvedMimeType = resolveSafeBlobMimeType(
+                response.mimeType,
+                mimeType,
+                baseMimeType(mimeType).startsWith("image/"),
+              );
               const blob = new Blob([bytes], {
                 type: resolvedMimeType,
               });
@@ -759,7 +836,7 @@ const Attachments = ({
                 src = "";
               }
 
-              if (mimeType.startsWith("image/")) {
+              if (baseMimeType(mimeType).startsWith("image/")) {
                 return (
                   <div className="attachment-item" key={key}>
                     {src ? (
@@ -775,7 +852,7 @@ const Attachments = ({
                   </div>
                 );
               }
-              if (mimeType.startsWith("video/")) {
+              if (baseMimeType(mimeType).startsWith("video/")) {
                 return (
                   <div className="attachment-item" key={key}>
                     {src ? (
@@ -797,19 +874,11 @@ const Attachments = ({
                 </svg>
               );
 
-              const safeProtocol = safeAttachmentProtocol(src);
-              if (safeProtocol) {
-                const isDataUrl = safeProtocol === "data:";
+              const linkProps = attachmentLinkProps(src, mimeType, displayName);
+              if (linkProps) {
                 return (
                   <div className="attachment-item" key={key}>
-                    <a
-                      href={src}
-                      target={isDataUrl ? undefined : "_blank"}
-                      rel={isDataUrl ? undefined : "noopener noreferrer"}
-                      download={isDataUrl ? displayName : undefined}
-                      title={displayName}
-                      className="attachment-placeholder"
-                    >
+                    <a {...linkProps} title={displayName} className="attachment-placeholder">
                       {icon}
                       <span className="truncate">{displayName}</span>
                     </a>
