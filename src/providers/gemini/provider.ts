@@ -14,12 +14,9 @@ const extractor: Extractor<GeminiConversationData> = {
   extractChatIdFromUrl: (url: string) => {
     try {
       const urlObj = new URL(url);
-      const pathSegments = urlObj.pathname.split("/").filter(Boolean);
-      // Gemini URLs: /app/{chatId}
-      if (pathSegments.length >= 2 && pathSegments[0] === "app") {
-        return pathSegments[1];
-      }
-      return null;
+      // Gemini URLs: /app/{chatId} or /u/{index}/app/{chatId}
+      const match = urlObj.pathname.match(/^(?:\/u\/\d+)?\/app\/([^/?#]+)/);
+      return match ? match[1] : null;
     } catch {
       return null;
     }
