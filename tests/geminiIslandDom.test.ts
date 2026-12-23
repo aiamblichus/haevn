@@ -5,6 +5,7 @@ import {
   extractGeminiMessages,
 } from "../src/providers/gemini/extractor";
 import { log } from "../src/utils/logger";
+import { markdownToHtml } from "../src/viewer/markdown";
 
 // HVN-204: Gemini migrated from Angular custom elements (<user-query>, <model-response>) to a
 // React/StyleX island DOM using standard HTML elements (<section>, <div>, <a>) with mixed
@@ -300,5 +301,50 @@ describe("Gemini island DOM extraction (HVN-204)", () => {
     expect(assistant.files).toEqual([
       { url: generatedUrl, name: "Synthetic illustration", type: "image" },
     ]);
+  });
+
+  it("converts span.math-inline[data-math] and div.math-block[data-math] to TeX delimiters without MathML duplication and renders in the viewer (HVN-208)", async () => {
+    const doc = domOf(`
+      <body>
+        <section data-test-id="model-response">
+          <div data-model-response-turn-id="turn-math">
+            <p>
+              Formula
+              (<span class="math-inline" data-math="f(x) = 2\\alpha \\sin(\\omega x)"><span class="katex"><span class="katex-mathml"><math><semantics><mrow>f(x)=2αsin(ωx)</mrow><annotation encoding="application/x-tex">f(x) = 2\\alpha \\sin(\\omega x)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">visual</span></span></span>)
+              for
+              <span class="math-inline" data-math="\\mu_0 &gt; 0"><span class="katex"><span class="katex-mathml"><math><semantics><mrow>μ0&gt;0</mrow><annotation encoding="application/x-tex">\\mu_0 &gt; 0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">visual</span></span></span>.
+            </p>
+            <div class="math-block" data-math="\\int_0^1 h_k(t)\\,dt = c_k\n\n+ d_k">
+              <span class="katex-display"><span class="katex"><span class="katex-mathml"><math><semantics><mrow>∫h(t)dt</mrow><annotation encoding="application/x-tex">\\int_0^1 h_k(t)\\,dt = c_k + d_k</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">visual</span></span></span>
+            </div>
+            <p>
+              Fallback from annotation:
+              <span class="math-inline"><span class="katex"><span class="katex-mathml"><math><semantics><mrow>g(t)</mrow><annotation encoding="application/x-tex">g(t)</annotation></semantics></math></span></span></span>
+              and tricky inline
+              <span class="math-inline" data-math="a + \`b\`"><span>ignored</span></span>.
+            </p>
+          </div>
+        </section>
+      </body>
+    `);
+
+    const [assistant] = await withPage(doc, () => extractGeminiMessages());
+
+    expect(assistant.content).toContain("($f(x) = 2\\alpha \\sin(\\omega x)$)");
+    expect(assistant.content).toContain("$\\mu_0 > 0$.");
+    expect(assistant.content).toContain("$$\n\\int_0^1 h_k(t)\\,dt = c_k\n+ d_k\n$$");
+    expect(assistant.content).toContain("$g(t)$");
+    expect(assistant.content).toContain("\\(a + `b`\\)");
+    // Must not contain duplicated MathML Unicode text alongside TeX.
+    expect(assistant.content).not.toContain("f(x)=2αsin(ωx)");
+    expect(assistant.content).not.toContain("μ0>0");
+    expect(assistant.content).not.toContain("∫h(t)dt");
+
+    // Round-trip through the viewer's KaTeX markdown renderer.
+    const rendered = markdownToHtml(assistant.content);
+    expect(rendered).toContain('class="katex"');
+    expect(rendered).toContain('class="katex-display"');
+    expect(rendered).not.toContain("$f(x)");
+    expect(rendered).not.toContain("$$");
   });
 });
