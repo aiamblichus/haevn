@@ -81,10 +81,61 @@ function findCodeContentElement(codeBlockEl: Element): Element | null {
   );
 }
 
+function extractMathTex(el: Element): string {
+  const fromAttr = el.getAttribute("data-math")?.trim();
+  if (fromAttr) return fromAttr;
+  return el.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim() ?? "";
+}
+
+function isGeminiMathElement(el: Element): boolean {
+  return (
+    el.hasAttribute("data-math") ||
+    el.classList.contains("math-inline") ||
+    el.classList.contains("math-block")
+  );
+}
+
+function isBlockMathElement(el: Element): boolean {
+  return el.classList.contains("math-block") || el.tagName.toLowerCase() === "div";
+}
+
+function canUseSingleDollarDelimiters(tex: string): boolean {
+  if (!tex || tex.startsWith("$") || tex.includes("`")) return false;
+  // Reject unescaped `$` inside inline TeX (escaped `\$` is valid).
+  if (/(^|[^\\])(\\\\)*\$/.test(tex)) return false;
+  // Reject trailing odd number of backslashes (would escape the closing `$`).
+  if (/(^|[^\\])(\\\\)*\\$/.test(tex)) return false;
+  return true;
+}
+
 const turndownService = new TurndownService();
 const turndownPluginGfm = require("@joplin/turndown-plugin-gfm");
 const gfm = turndownPluginGfm.gfm;
 turndownService.use(gfm);
+turndownService.addRule("geminiMath", {
+  filter: (node) => {
+    if (node.nodeType !== 1) return false;
+    const el = node as Element;
+    return isGeminiMathElement(el) && Boolean(extractMathTex(el));
+  },
+  replacement: (_content, node) => {
+    const el = node as Element;
+    const rawTex = extractMathTex(el);
+    if (!rawTex) return "";
+    if (isBlockMathElement(el)) {
+      const normalized = rawTex
+        .replace(/\r\n/g, "\n")
+        .replace(/\n[ \t]*\n+/g, "\n")
+        .trim();
+      return `\n\n$$\n${normalized}\n$$\n\n`;
+    }
+    const normalized = rawTex.replace(/\s*\r?\n\s*/g, " ").trim();
+    if (canUseSingleDollarDelimiters(normalized)) {
+      return `$${normalized}$`;
+    }
+    return `\\(${normalized}\\)`;
+  },
+});
 turndownService.addRule("geminiCodeBlock", {
   filter: (node) => {
     if (node.nodeType !== 1) return false;
