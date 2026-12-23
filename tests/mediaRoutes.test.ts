@@ -386,6 +386,9 @@ describe("a link kept on purpose (linkOnly)", () => {
       "https://lh3.google.com.evil.test/gg/abc",
       "https://lh3.google.com@evil.test/gg/abc",
       "https://evil.test/lh3.google.com/gg/abc",
+      "https://contribution.usercontent.google.com.evil.test/download?c=x",
+      "https://contribution.usercontent.google.com@evil.test/download?c=x",
+      "https://evil.test/contribution.usercontent.google.com/download?c=x",
     ];
 
     const chat = await transformGeminiToHaevn(
@@ -487,6 +490,127 @@ describe("a link kept on purpose (linkOnly)", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("downloads Gemini uploaded files from https://contribution.usercontent.google.com/download to OPFS as BinaryContent (HVN-209)", async () => {
+    const pdfBytes = new TextEncoder().encode("%PDF-1.4 synthetic pdf");
+    const mdBytes = new TextEncoder().encode("# Synthetic Notes\n\nBody text.\n");
+    const pdfUrl =
+      "https://contribution.usercontent.google.com/download?c=synth1&filename=paper.pdf";
+    const mdUrl = "https://contribution.usercontent.google.com/download?c=synth2&filename=notes.md";
+
+    const fetchSpy = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (url === pdfUrl) {
+        return new Response(pdfBytes, {
+          status: 200,
+          headers: { "content-type": "application/pdf" },
+        });
+      }
+      return new Response(mdBytes, {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const chat = await transformGeminiToHaevn(
+      conversation([
+        { url: pdfUrl, name: "paper.pdf", type: "application/pdf" },
+        { url: mdUrl, name: "notes.md", type: "text/markdown" },
+      ]),
+    );
+
+    const [pdfPart, mdPart] = userFiles(chat);
+    expect(pdfPart).toMatchObject({
+      kind: "binary",
+      media_type: "application/pdf",
+      identifier: "paper.pdf",
+    });
+    expect((pdfPart as { data: string }).data).toMatch(/^media\/conv-1\/.+_0\.pdf$/);
+    expect(fs.size((pdfPart as { data: string }).data)).toBe(pdfBytes.length);
+
+    expect(mdPart).toMatchObject({
+      kind: "binary",
+      media_type: "text/markdown; charset=utf-8",
+      identifier: "notes.md",
+    });
+    expect((mdPart as { data: string }).data).toMatch(/^media\/conv-1\/.+_1\.md$/);
+    expect(fs.size((mdPart as { data: string }).data)).toBe(mdBytes.length);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls.every(([, init]) => init?.credentials === "include")).toBe(true);
+    expect(countUnstoredMedia(chat)).toBe(0);
+  });
+
+  it("falls back to DocumentUrl on failed PDF download and keeps assistant messages image-only (HVN-209)", async () => {
+    const pdfUrl = "https://contribution.usercontent.google.com/download?c=fail&filename=paper.pdf";
+    vi.stubGlobal("fetch", respondWith(403, "application/pdf"));
+
+    const data = conversation([{ url: pdfUrl, name: "paper.pdf", type: "application/pdf" }]);
+    data.messages[1].files = [{ url: pdfUrl, name: "paper.pdf", type: "application/pdf" }];
+    const chat = await transformGeminiToHaevn(data);
+
+    const [part] = userFiles(chat);
+    expect(part).toEqual({
+      kind: "document-url",
+      url: pdfUrl,
+      vendor_metadata: { unstored: "http_403" },
+    });
+
+    const assistantMsg = Object.values(chat.messages).find((m) => m.message[0].kind === "response");
+    const response = assistantMsg?.message[0];
+    if (response?.kind !== "response") throw new Error("expected a response");
+    expect(response.parts.every((p) => p.part_kind === "text")).toBe(true);
+  });
+
+  it("rejects non-/download paths, traversal, and http: on contribution.usercontent.google.com without fetching (HVN-209)", async () => {
+    const fetchSpy = respondWith(200, "application/pdf");
+    vi.stubGlobal("fetch", fetchSpy);
+    const rejected = [
+      "https://contribution.usercontent.google.com/other",
+      "https://contribution.usercontent.google.com/download/extra",
+      "https://contribution.usercontent.google.com/download%2fextra",
+      "https://contribution.usercontent.google.com/download/",
+      "https://contribution.usercontent.google.com/download/../other",
+      "https://contribution.usercontent.google.com/download/%2e%2e/other",
+      "http://contribution.usercontent.google.com/download?c=x",
+    ];
+
+    const chat = await transformGeminiToHaevn(
+      conversation(rejected.map((url) => ({ url, name: "paper.pdf", type: "application/pdf" }))),
+    );
+
+    expect(userFiles(chat)).toEqual(rejected.map((url) => ({ kind: "document-url", url })));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(countUnstoredMedia(chat)).toBe(0);
+  });
+
+  it("logs hostname only when a non-/download link on contribution.usercontent.google.com is kept (HVN-209)", async () => {
+    const fetchSpy = respondWith(200, "application/pdf");
+    vi.stubGlobal("fetch", fetchSpy);
+    const rejectedUrl =
+      "https://contribution.usercontent.google.com/other/PRIVATE_PATH?token=SECRETQUERY#SECRETFRAG";
+
+    await transformGeminiToHaevn(
+      conversation([{ url: rejectedUrl, name: "paper.pdf", type: "application/pdf" }]),
+    );
+
+    const infoLines = vi
+      .mocked(log.info)
+      .mock.calls.flat()
+      .map((arg) => String(arg));
+    const hostLines = infoLines.filter((line) =>
+      line.includes("contribution.usercontent.google.com"),
+    );
+    expect(hostLines).toHaveLength(1);
+    expect(hostLines[0]).not.toContain("/other/");
+    const everything = [log.info, log.warn, log.error]
+      .flatMap((spy) => vi.mocked(spy).mock.calls.flat())
+      .map((arg) => String(arg))
+      .join("\n");
+    expect(everything).not.toContain("PRIVATE_PATH");
+    expect(everything).not.toContain("SECRET");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("is not fetched, marked or counted by the generic caller either", async () => {
     const fetchSpy = respondWith(200);
     vi.stubGlobal("fetch", fetchSpy);
@@ -503,11 +627,15 @@ describe("a link kept on purpose (linkOnly)", () => {
 });
 
 describe("the manifest", () => {
-  it("lets the extension reach both hops of Gemini's image links, and no other googleusercontent host (HVN-160)", () => {
+  it("lets the extension reach Gemini's image and file download hosts, and no wildcard googleusercontent host (HVN-160, HVN-209)", () => {
     const manifest = JSON.parse(readFileSync("src/manifest.json", "utf8"));
 
     expect(manifest.host_permissions).toEqual(
-      expect.arrayContaining(["*://lh3.googleusercontent.com/*", "*://lh3.google.com/*"]),
+      expect.arrayContaining([
+        "*://lh3.googleusercontent.com/*",
+        "*://lh3.google.com/*",
+        "*://contribution.usercontent.google.com/*",
+      ]),
     );
     // the wide pattern granted every googleusercontent subdomain to the extension's fetches
     expect(manifest.host_permissions).not.toContain("*://*.googleusercontent.com/*");

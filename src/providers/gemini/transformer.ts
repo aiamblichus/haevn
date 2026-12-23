@@ -30,14 +30,15 @@ function fullSizeUrl(url: string): string {
 
 /**
  * Whether a link is kept as a link on purpose: not downloaded, not marked and not counted as a file
- * that failed. The extension sends the Google cookies only over https to two routes:
- *   - an uploaded image at `lh3.googleusercontent.com` (HVN-160), and
- *   - a generated image under `lh3.google.com/gg/` (HVN-206).
+ * that failed. The extension sends the Google cookies only over https to three routes:
+ *   - an uploaded image at `lh3.googleusercontent.com` (HVN-160),
+ *   - a generated image under `lh3.google.com/gg/` (HVN-206), and
+ *   - an uploaded file download at `contribution.usercontent.google.com/download` (HVN-209).
  * Every other link stays a link: redirect hops (`lh3.google.com/rd-gg/...`), avatars
- * (`lh3.google.com/a/...`, `/u/...`), search thumbnails on `gstatic.com`, other googleusercontent
- * hosts, `http:`, lookalike hosts, or a value with no host. A `blob:` or `data:` link is not
- * fetched either, but `processExternalAssets` handles it (a `data:` URL is decoded, a `blob:` URL
- * is marked), so it is not kept here.
+ * (`lh3.google.com/a/...`, `/u/...`), non-`/download` paths on `contribution.usercontent.google.com`,
+ * search thumbnails on `gstatic.com`, other googleusercontent hosts, `http:`, lookalike hosts, or a
+ * value with no host. A `blob:` or `data:` link is not fetched either, but `processExternalAssets`
+ * handles it (a `data:` URL is decoded, a `blob:` URL is marked), so it is not kept here.
  */
 function isLinkOnly(url: string): boolean {
   let parsed: URL;
@@ -50,13 +51,19 @@ function isLinkOnly(url: string): boolean {
   if (parsed.protocol !== "https:") return true;
   if (parsed.hostname === "lh3.googleusercontent.com") return false;
   if (parsed.hostname === "lh3.google.com" && parsed.pathname.startsWith("/gg/")) return false;
+  if (
+    parsed.hostname === "contribution.usercontent.google.com" &&
+    parsed.pathname === "/download"
+  ) {
+    return false;
+  }
   return true;
 }
 
 /**
  * Logs a link kept on a Google content host other than the allowed fetch routes (HVN-169,
- * HVN-206), so an upload or generated image that lands on another host or path shows in the log.
- * The host only: a signed link's path and query are private.
+ * HVN-206, HVN-209), so an upload or generated image that lands on another host or path shows in
+ * the log. The host only: a signed link's path and query are private.
  */
 function logOtherGoogleHost(url: string): void {
   let host: string;
@@ -68,13 +75,14 @@ function logOtherGoogleHost(url: string): void {
   if (host === "lh3.googleusercontent.com") return;
   if (
     host !== "lh3.google.com" &&
+    host !== "contribution.usercontent.google.com" &&
     host !== "googleusercontent.com" &&
     !host.endsWith(".googleusercontent.com")
   ) {
     return;
   }
   log.info(
-    `[Gemini Transformer] Kept a link on ${host} as a link: only lh3.googleusercontent.com and lh3.google.com generated images are fetched`,
+    `[Gemini Transformer] Kept a link on ${host} as a link: only lh3.googleusercontent.com, lh3.google.com generated images, and contribution.usercontent.google.com downloads are fetched`,
   );
 }
 
@@ -126,11 +134,12 @@ export async function transformGeminiToHaevn(
     // Process with chatId and messageId for OPFS storage
     const downloadedContent = await processExternalAssets(assets, {
       logPrefix: "[Gemini Transformer]",
-      supportAllMediaTypes: false, // Gemini only supports images
+      supportAllMediaTypes: true, // Gemini supports images and uploaded document/file attachments
       chatId: conversationId,
       messageId,
-      // The extension fetches an uploaded or generated image itself, with the Google cookies: the
-      // same in the service worker and in the bulk-sync worker, and no tab (HVN-159, HVN-206)
+      // The extension fetches uploaded images, generated images, and uploaded files itself, with
+      // the Google cookies: the same in the service worker and in the bulk-sync worker, and no tab
+      // (HVN-159, HVN-206, HVN-209)
       credentials: "include",
       media: options?.media,
     });

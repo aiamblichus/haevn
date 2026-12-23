@@ -406,7 +406,8 @@ const MIME_TO_EXTENSION: Record<string, string> = {
  * @returns File extension (e.g., "jpg")
  */
 export function getExtensionFromMimeType(mimeType: string): string {
-  return MIME_TO_EXTENSION[mimeType.toLowerCase()] || "bin";
+  const base = mimeType.split(";")[0].trim().toLowerCase();
+  return MIME_TO_EXTENSION[base] || "bin";
 }
 
 /**

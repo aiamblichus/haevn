@@ -541,6 +541,111 @@ const Thinking = ({ text, query }: { text: string; query?: string }) => {
   );
 };
 
+const ACTIVE_DOCUMENT_MIME_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "text/xml",
+  "application/xml",
+]);
+
+const INLINE_BLOB_MIME_TYPES = new Set(["application/pdf", "text/plain", "application/json"]);
+
+function baseMimeType(mimeType: string): string {
+  return mimeType.split(";")[0].trim().toLowerCase();
+}
+
+/**
+ * Resolve the Blob MIME type for an OPFS attachment loaded in the viewer.
+ * Never constructs a same-origin `blob:chrome-extension://` Blob with an active document type
+ * (HTML/XHTML/XML, or SVG outside `<img>`), downgrading those to `application/octet-stream`.
+ * Preserves charset parameters (and defaults `text/plain` to UTF-8) so inline text renders cleanly.
+ */
+export function resolveSafeBlobMimeType(
+  responseMimeType: string | null | undefined,
+  partMimeType: string,
+  allowSvgImage = false,
+): string {
+  const trimmedResponse = responseMimeType?.trim() ?? "";
+  const trimmedPart = partMimeType.trim();
+  const responseBase = trimmedResponse ? baseMimeType(trimmedResponse) : "";
+  const partBase = trimmedPart ? baseMimeType(trimmedPart) : "";
+
+  let candidate: string;
+  if (responseBase && responseBase !== "application/octet-stream") {
+    candidate =
+      responseBase === partBase && trimmedPart.includes(";") ? trimmedPart : trimmedResponse;
+  } else {
+    candidate = trimmedPart || "application/octet-stream";
+  }
+
+  const finalBase = baseMimeType(candidate);
+  if (ACTIVE_DOCUMENT_MIME_TYPES.has(finalBase)) {
+    return "application/octet-stream";
+  }
+  if (finalBase === "image/svg+xml" && !allowSvgImage) {
+    return "application/octet-stream";
+  }
+  if (finalBase === "text/plain" && !/;\s*charset\s*=/i.test(candidate)) {
+    return "text/plain; charset=utf-8";
+  }
+  return candidate || "application/octet-stream";
+}
+
+function canOpenBlobInline(mimeType: string): boolean {
+  return INLINE_BLOB_MIME_TYPES.has(baseMimeType(mimeType));
+}
+
+export interface AttachmentLinkProps {
+  href: string;
+  target?: "_blank";
+  rel?: "noopener noreferrer";
+  download?: string;
+}
+
+export function attachmentLinkProps(
+  src: string,
+  mimeType: string,
+  displayName: string,
+): AttachmentLinkProps | null {
+  const safeProtocol = safeAttachmentProtocol(src);
+  if (!safeProtocol) return null;
+  const forceDownload =
+    safeProtocol === "data:" || (safeProtocol === "blob:" && !canOpenBlobInline(mimeType));
+  if (forceDownload) {
+    return { href: src, download: displayName };
+  }
+  return { href: src, target: "_blank", rel: "noopener noreferrer" };
+}
+
+function filenameFromUrl(rawUrl: string): string | undefined {
+  try {
+    const parsed = new URL(rawUrl);
+    const paramName = parsed.searchParams.get("filename")?.trim();
+    if (paramName) return paramName;
+    return parsed.pathname.split("/").pop() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function safeAttachmentProtocol(url: string): "blob:" | "data:" | "https:" | "http:" | null {
+  if (!url) return null;
+  try {
+    const protocol = new URL(url).protocol;
+    if (
+      protocol === "blob:" ||
+      protocol === "data:" ||
+      protocol === "https:" ||
+      protocol === "http:"
+    ) {
+      return protocol;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 const Attachments = ({
   attachments,
   onImageClick,
@@ -589,13 +694,7 @@ const Attachments = ({
             return {
               mimeType: getMimeFromUrlPart(typedUrlPart),
               contentUrl: typedUrlPart.url,
-              filename: (() => {
-                try {
-                  return new URL(typedUrlPart.url).pathname.split("/").pop();
-                } catch {
-                  return undefined;
-                }
-              })(),
+              filename: filenameFromUrl(typedUrlPart.url),
             };
           }
           if (urlPart.kind === "binary") {
@@ -611,20 +710,11 @@ const Attachments = ({
         // User attachment (ImageUrl, etc.)
         const urlAtt = att;
         if (urlAtt.kind?.endsWith("-url")) {
+          const typedUrlAtt = urlAtt as ImageUrl | VideoUrl | AudioUrl | DocumentUrl;
           return {
-            mimeType: getMimeFromUrlPart(urlAtt as ImageUrl | VideoUrl | AudioUrl | DocumentUrl),
-            contentUrl: (urlAtt as ImageUrl | VideoUrl | AudioUrl | DocumentUrl).url,
-            filename: (() => {
-              try {
-                return new URL(
-                  (urlAtt as ImageUrl | VideoUrl | AudioUrl | DocumentUrl).url,
-                ).pathname
-                  .split("/")
-                  .pop();
-              } catch {
-                return undefined;
-              }
-            })(),
+            mimeType: getMimeFromUrlPart(typedUrlAtt),
+            contentUrl: typedUrlAtt.url,
+            filename: filenameFromUrl(typedUrlAtt.url),
           };
         }
         if (urlAtt.kind === "binary") {
@@ -675,8 +765,13 @@ const Attachments = ({
               for (let i = 0; i < binaryString.length; i++) {
                 bytes[i] = binaryString.charCodeAt(i);
               }
+              const resolvedMimeType = resolveSafeBlobMimeType(
+                response.mimeType,
+                mimeType,
+                baseMimeType(mimeType).startsWith("image/"),
+              );
               const blob = new Blob([bytes], {
-                type: response.mimeType || mimeType,
+                type: resolvedMimeType,
               });
               const blobUrl = URL.createObjectURL(blob);
               newBlobUrls.set(content, blobUrl);
@@ -741,7 +836,7 @@ const Attachments = ({
                 src = "";
               }
 
-              if (mimeType.startsWith("image/")) {
+              if (baseMimeType(mimeType).startsWith("image/")) {
                 return (
                   <div className="attachment-item" key={key}>
                     {src ? (
@@ -757,7 +852,7 @@ const Attachments = ({
                   </div>
                 );
               }
-              if (mimeType.startsWith("video/")) {
+              if (baseMimeType(mimeType).startsWith("video/")) {
                 return (
                   <div className="attachment-item" key={key}>
                     {src ? (
@@ -768,17 +863,34 @@ const Attachments = ({
                   </div>
                 );
               }
+              const displayName = filename || "Attachment";
+              const icon = (
+                <svg
+                  className="w-6 h-6 text-slate-500 shrink-0"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                >
+                  <path d="M5.5 16.5a1.5 1.5 0 01-1.5-1.5V5A1.5 1.5 0 015.5 3.5h5.914a1.5 1.5 0 011.06.44l3.586 3.586a1.5 1.5 0 01.44 1.06V15a1.5 1.5 0 01-1.5 1.5h-9zM9 12a1 1 0 00-1 1v1.5a.5.5 0 00.5.5h3a.5.5 0 00.5-.5V13a1 1 0 00-1-1H9zM5.5 5a.5.5 0 00-.5.5v10a.5.5 0 00.5.5h9a.5.5 0 00.5-.5V10.5a.5.5 0 00-.5-.5h-3a1.5 1.5 0 01-1.5-1.5V5.5a.5.5 0 00-.5-.5h-4z" />
+                </svg>
+              );
+
+              const linkProps = attachmentLinkProps(src, mimeType, displayName);
+              if (linkProps) {
+                return (
+                  <div className="attachment-item" key={key}>
+                    <a {...linkProps} title={displayName} className="attachment-placeholder">
+                      {icon}
+                      <span className="truncate">{displayName}</span>
+                    </a>
+                  </div>
+                );
+              }
+
               return (
                 <div className="attachment-item" key={key}>
-                  <div className="attachment-placeholder">
-                    <svg
-                      className="w-6 h-6 text-slate-500 shrink-0"
-                      viewBox="0 0 20 20"
-                      fill="currentColor"
-                    >
-                      <path d="M5.5 16.5a1.5 1.5 0 01-1.5-1.5V5A1.5 1.5 0 015.5 3.5h5.914a1.5 1.5 0 011.06.44l3.586 3.586a1.5 1.5 0 01.44 1.06V15a1.5 1.5 0 01-1.5 1.5h-9zM9 12a1 1 0 00-1 1v1.5a.5.5 0 00.5.5h3a.5.5 0 00.5-.5V13a1 1 0 00-1-1H9zM5.5 5a.5.5 0 00-.5.5v10a.5.5 0 00.5.5h9a.5.5 0 00.5-.5V10.5a.5.5 0 00-.5-.5h-3a1.5 1.5 0 01-1.5-1.5V5.5a.5.5 0 00-.5-.5h-4z" />
-                    </svg>
-                    <span className="truncate">{escapeHtml(filename || "Attachment")}</span>
+                  <div className="attachment-placeholder" title={displayName}>
+                    {icon}
+                    <span className="truncate">{displayName}</span>
                   </div>
                 </div>
               );
